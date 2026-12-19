@@ -3,6 +3,58 @@ use crate::update_function::expression_token::{BmaToken, BmaTokenData, try_token
 use crate::update_function::{BmaUpdateFunction, ParserError};
 use BmaTokenData::{Aggregate, Atomic, Binary, TokenList, Unary};
 
+/// The deepest group nesting (parentheses or function argument lists) a formula may
+/// have. The tokenizer and the parser are recursive descent, so their stack use grows
+/// with this depth; beyond the limit the formula is refused with a diagnostic instead
+/// of risking a stack overflow, which in Rust aborts the whole process and cannot be
+/// caught. (Defect B3, the `.bnet`/param-bn D19 class.)
+///
+/// The limit is far above anything a hand-written BMA formula reaches — the deepest
+/// formula among the repository's 52 models nests 7 levels — and far below what the
+/// library's own multi-valued-to-Boolean conversion produces for the large corpus
+/// models (the deepest there nests 10,194 levels), so those models still parse.
+pub(crate) const MAX_FORMULA_NESTING_DEPTH: usize = 20_000;
+
+/// A formula that nests groups at most this deeply and is at most this long is parsed
+/// on the caller's stack. Measured on a debug build with the default 2 MiB thread
+/// stack, the recursion overflows somewhere between 200 and 300 nesting levels; 128
+/// leaves a factor of about two. The length limit covers the other recursive shape —
+/// a long chain of binary operators recurses once per operator.
+const INLINE_NESTING_LIMIT: usize = 128;
+const INLINE_LENGTH_LIMIT: usize = 4096;
+
+/// Stack size of the dedicated thread that parses formulas too deep or too long for
+/// the caller's stack. Stack memory is reserved, not committed, so the cost of the
+/// reservation is address space only. 512 MiB covers the 20,000-level limit with a
+/// wide margin even for debug builds (measured ~7 KiB of stack per nesting level).
+const DEEP_PARSE_STACK_SIZE: usize = 512 * 1024 * 1024;
+
+/// The deepest group nesting in `formula`, computed with an iterative scan.
+fn max_nesting_depth(formula: &str) -> usize {
+    let mut depth = 0usize;
+    let mut max_depth = 0usize;
+    for c in formula.chars() {
+        match c {
+            '(' => {
+                depth += 1;
+                max_depth = max_depth.max(depth);
+            }
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    max_depth
+}
+
+/// Tokenize and parse on the current stack.
+fn parse_inline(
+    formula: &str,
+    variable_id_hint: &[(u32, String)],
+) -> Result<BmaUpdateFunction, ParserError> {
+    let tokens = try_tokenize_bma_formula(formula, variable_id_hint)?;
+    parse_bma_fn_tokens(&tokens)
+}
+
 // TODO: This should probably be a method
 /// Parse an BMA update function formula string representation into an actual expression tree.
 /// Basically a wrapper for tokenize+parse (used often for testing/debug purposes).
@@ -10,13 +62,56 @@ use BmaTokenData::{Aggregate, Atomic, Binary, TokenList, Unary};
 /// Arg `variables` is a map of variable IDs to their names. It is necessary because there are
 /// some weird format differences between different variants, and a variable can be referenced
 /// by either its ID or its name. We convert everything to IDs for easier processing.
+///
+/// Formulas that nest groups deeper than [`MAX_FORMULA_NESTING_DEPTH`] are an error
+/// (defect B3). Formulas that are deep or long but within the limit are parsed on a
+/// dedicated thread with a large stack, because the recursive tokenizer and parser
+/// would otherwise overflow the caller's stack — a stack overflow aborts the process
+/// and cannot be caught.
 pub fn parse_bma_formula(
     formula: &str,
     variable_id_hint: &[(u32, String)],
 ) -> Result<BmaUpdateFunction, ParserError> {
-    let tokens = try_tokenize_bma_formula(formula, variable_id_hint)?;
-    let tree = parse_bma_fn_tokens(&tokens)?;
-    Ok(tree)
+    let depth = max_nesting_depth(formula);
+    if depth > MAX_FORMULA_NESTING_DEPTH {
+        return Err(ParserError::at(
+            0,
+            format!(
+                "The formula nests groups {depth} levels deep, above the maximum of \
+                 {MAX_FORMULA_NESTING_DEPTH}; the parser is recursive descent and refuses \
+                 deeper formulas to avoid a stack overflow."
+            ),
+        ));
+    }
+    if depth <= INLINE_NESTING_LIMIT && formula.len() <= INLINE_LENGTH_LIMIT {
+        return parse_inline(formula, variable_id_hint);
+    }
+
+    // Deep or long formula: parse on a thread with a large stack.
+    let owned_formula = formula.to_string();
+    let owned_hint = variable_id_hint.to_vec();
+    let handle = std::thread::Builder::new()
+        .stack_size(DEEP_PARSE_STACK_SIZE)
+        .spawn(move || parse_inline(&owned_formula, &owned_hint))
+        .map_err(|e| {
+            ParserError::at(
+                0,
+                format!(
+                    "The formula nests groups {depth} levels deep and must be parsed on a \
+                     separate thread with a {DEEP_PARSE_STACK_SIZE}-byte stack, but that \
+                     thread could not be started: {e}"
+                ),
+            )
+        })?;
+    match handle.join() {
+        Ok(result) => result,
+        Err(_) => Err(ParserError::at(
+            0,
+            "The thread parsing the deeply nested formula failed (a panic or a stack \
+             overflow on it is not recoverable); the formula is too deep or too large."
+                .to_string(),
+        )),
+    }
 }
 
 /// A utility function that allows us to properly handle empty token list errors.
