@@ -4,14 +4,16 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::missing_panics_doc)]
 
+pub(crate) mod decimal;
 /// Main `BmaModel` structure and its utilities.
-pub(crate) mod model;
+mod model;
 /// Internal module that implements serialization via dedicated types for XML and JSON.
 pub(crate) mod serde;
 
 /// Structures and utilities for parsing/evaluating update functions.
 pub mod update_function;
 
+pub use crate::decimal::BmaDecimal;
 pub use crate::model::bma_model::xml_report::XmlExpressivenessIssue;
 pub use crate::model::bma_model::{BmaFormatError, BmaModel, BmaModelError};
 pub use crate::model::bma_network::{BmaNetwork, BmaNetworkError};

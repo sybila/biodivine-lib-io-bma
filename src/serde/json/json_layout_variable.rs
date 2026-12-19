@@ -46,8 +46,11 @@ impl From<JsonLayoutVariable> for BmaLayoutVariable {
             value.r#type,
             value.name.clone(),
             value.description.clone(),
-            (value.position_x.0, value.position_y.0),
-            value.angle.0,
+            (
+                crate::BmaDecimal::from_decimal(value.position_x.0),
+                crate::BmaDecimal::from_decimal(value.position_y.0),
+            ),
+            crate::BmaDecimal::from_decimal(value.angle.0),
             cell,
         )
     }
@@ -64,9 +67,9 @@ impl From<BmaLayoutVariable> for JsonLayoutVariable {
             id: value.id().into(),
             name: value.name().to_owned(),
             r#type: value.variable_type().clone(),
-            position_x: JsonDecimal(value.position().0),
-            position_y: JsonDecimal(value.position().1),
-            angle: JsonDecimal(value.angle()),
+            position_x: JsonDecimal(value.position().0.decimal()),
+            position_y: JsonDecimal(value.position().1.decimal()),
+            angle: JsonDecimal(value.angle().decimal()),
             description: value.description().to_owned(),
             container_id: value.container_id().map(std::convert::Into::into),
             cell_x,

@@ -25,8 +25,8 @@ impl From<BmaLayoutContainer> for XmlContainer {
         XmlContainer {
             id: value.id(),
             name: value.name().to_owned(),
-            position_x: XmlDecimal(value.position().0),
-            position_y: XmlDecimal(value.position().1),
+            position_x: XmlDecimal(value.position().0.decimal()),
+            position_y: XmlDecimal(value.position().1.decimal()),
             size: value.size(),
         }
     }
@@ -38,7 +38,10 @@ impl From<XmlContainer> for BmaLayoutContainer {
             value.id,
             value.name.clone(),
             value.size,
-            (value.position_x.0, value.position_y.0),
+            (
+                crate::BmaDecimal::from_decimal(value.position_x.0),
+                crate::BmaDecimal::from_decimal(value.position_y.0),
+            ),
         )
     }
 }

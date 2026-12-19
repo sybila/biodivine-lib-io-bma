@@ -28,10 +28,11 @@ impl From<BmaLayout> for XmlLayout {
     fn from(value: BmaLayout) -> Self {
         // As far as I can tell, `columns` and `rows` are no longer used...
         let (pan_x, pan_y) = value.pan().unwrap_or_default();
+        let (pan_x, pan_y) = (pan_x.decimal(), pan_y.decimal());
         XmlLayout {
             columns: 1,
             rows: 1,
-            zoom_level: XmlDecimal(value.zoom_level().unwrap_or_default()),
+            zoom_level: XmlDecimal(value.zoom_level().unwrap_or_default().decimal()),
             pan_x: XmlDecimal(pan_x),
             pan_y: XmlDecimal(pan_y),
         }
@@ -46,8 +47,11 @@ impl From<BmaLayout> for XmlLayout {
 impl From<&XmlBmaModel> for BmaLayout {
     fn from(value: &XmlBmaModel) -> Self {
         let (zoom_level, pan) = if let Some(layout) = value.layout.as_ref() {
-            let zoom_level = layout.zoom_level.0;
-            let pan = (layout.pan_x.0, layout.pan_y.0);
+            let zoom_level = crate::BmaDecimal::from_decimal(layout.zoom_level.0);
+            let pan = (
+                crate::BmaDecimal::from_decimal(layout.pan_x.0),
+                crate::BmaDecimal::from_decimal(layout.pan_y.0),
+            );
             (Some(zoom_level), Some(pan))
         } else {
             (None, None)

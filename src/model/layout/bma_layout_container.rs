@@ -1,6 +1,6 @@
+use crate::BmaDecimal;
 use crate::utils::is_unique_id;
 use crate::{BmaLayout, ContextualValidation, ErrorReporter};
-use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -14,7 +14,7 @@ pub struct BmaLayoutContainer {
     id: u32,
     name: String,
     size: u32,
-    position: (Decimal, Decimal),
+    position: (BmaDecimal, BmaDecimal),
 }
 
 impl Default for BmaLayoutContainer {
@@ -23,7 +23,7 @@ impl Default for BmaLayoutContainer {
             id: 0,
             name: String::default(),
             size: 1,
-            position: (Decimal::default(), Decimal::default()),
+            position: (BmaDecimal::default(), BmaDecimal::default()),
         }
     }
 }
@@ -60,7 +60,7 @@ impl BmaLayoutContainer {
 
     /// The position of the container on the canvas.
     #[must_use]
-    pub fn position(&self) -> (Decimal, Decimal) {
+    pub fn position(&self) -> (BmaDecimal, BmaDecimal) {
         self.position
     }
 
@@ -75,13 +75,18 @@ impl BmaLayoutContainer {
     }
 
     /// Sets the position of the container on the canvas.
-    pub fn set_position(&mut self, position: (Decimal, Decimal)) {
+    pub fn set_position(&mut self, position: (BmaDecimal, BmaDecimal)) {
         self.position = position;
     }
 
     /// Builds the container from its parts, for the file readers and the crate's own tests.
     #[must_use]
-    pub fn from_parts(id: u32, name: String, size: u32, position: (Decimal, Decimal)) -> Self {
+    pub fn from_parts(
+        id: u32,
+        name: String,
+        size: u32,
+        position: (BmaDecimal, BmaDecimal),
+    ) -> Self {
         BmaLayoutContainer {
             id,
             name,

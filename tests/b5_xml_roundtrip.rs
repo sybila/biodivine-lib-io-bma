@@ -120,8 +120,6 @@ fn b5_xml_round_trip_changes_nothing_beyond_what_is_reported() {
 
 #[test]
 fn b5_zoom_pan_and_layout_survive_when_present() {
-    use rust_decimal::Decimal;
-    use std::str::FromStr;
 
     let network = BmaNetwork::new(vec![BmaVariable::new_boolean(1, "a", None)], Vec::new());
     let mut layout = BmaLayout::default();
@@ -133,10 +131,12 @@ fn b5_zoom_pan_and_layout_survive_when_present() {
     layout
         .variables_mut()
         .push(biodivine_lib_io_bma::BmaLayoutVariable::new(1, "a", None));
-    layout.set_zoom_level(Some(Decimal::from_str("44.76").unwrap()));
+    layout.set_zoom_level(Some(
+        biodivine_lib_io_bma::BmaDecimal::from_str("44.76").unwrap(),
+    ));
     layout.set_pan(Some((
-        Decimal::from_str("-3.5").unwrap(),
-        Decimal::from_str("428").unwrap(),
+        biodivine_lib_io_bma::BmaDecimal::from_str("-3.5").unwrap(),
+        biodivine_lib_io_bma::BmaDecimal::from_str("428").unwrap(),
     )));
     let model = BmaModel::new(network, layout, Default::default());
 

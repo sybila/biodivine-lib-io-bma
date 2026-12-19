@@ -1,3 +1,4 @@
+use crate::BmaDecimal;
 use crate::update_function::BmaUpdateFunction;
 use crate::{
     BmaLayout, BmaLayoutContainer, BmaLayoutVariable, BmaModel, BmaNetwork, BmaRelationship,
@@ -6,7 +7,6 @@ use crate::{
 use anyhow::anyhow;
 use biodivine_lib_param_bn::BooleanNetwork;
 use biodivine_lib_param_bn::Monotonicity::Inhibition;
-use rust_decimal::Decimal;
 use std::collections::BTreeMap;
 
 /// Construct a [`BmaModel`] instance from a provided [`BooleanNetwork`].
@@ -110,7 +110,10 @@ impl TryFrom<&BooleanNetwork> for BmaModel {
         for (i, var) in layout_vars.iter_mut().enumerate() {
             let x = i / side;
             let y = i % side;
-            var.set_position((Decimal::from(75 * (x + 1)), Decimal::from(75 * (y + 1))));
+            var.set_position((
+                BmaDecimal::from(75 * (x + 1)),
+                BmaDecimal::from(75 * (y + 1)),
+            ));
         }
 
         let model = BmaNetwork::from_parts(String::default(), variables, relationships);

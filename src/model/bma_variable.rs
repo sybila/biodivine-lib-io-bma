@@ -857,7 +857,8 @@ mod tests {
             vec![CannotBuildFunctionTable {
                 id: 0,
                 expression: "(1 / 0)".to_string(),
-                error: "Cannot evaluate (1 / 0) in {}: Division by zero".to_string(),
+                error: "the evaluation of `(1 / 0)` failed: the function divides by zero"
+                    .to_string(),
             },]
         );
     }

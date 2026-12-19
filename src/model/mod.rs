@@ -6,10 +6,10 @@ pub(crate) mod layout;
 
 #[cfg(test)]
 mod tests {
+    use crate::BmaDecimal;
     use crate::{
         BmaLayout, BmaLayoutContainer, BmaLayoutVariable, BmaNetwork, BmaRelationship, BmaVariable,
     };
-    use rust_decimal::Decimal;
 
     pub fn simple_network() -> BmaNetwork {
         BmaNetwork::from_parts(
@@ -33,8 +33,8 @@ mod tests {
             ],
             vec![BmaLayoutContainer::new(13, "Test container")],
             "Lorem ipsum".to_string(),
-            Some(Decimal::from(1) / Decimal::from(3)),
-            Some((Decimal::from(3), Decimal::from(10))),
+            Some(BmaDecimal::from(3)),
+            Some((BmaDecimal::from(3), BmaDecimal::from(10))),
         )
     }
 }

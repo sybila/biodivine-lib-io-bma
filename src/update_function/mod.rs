@@ -19,7 +19,7 @@ pub use bma_expression_error::InvalidBmaExpression;
 pub(crate) use bma_expression_error::ParserError;
 pub(crate) use expression_default_builder::create_default_update_fn;
 
-pub use bma_update_function_evaluation::FunctionTable;
+pub use bma_update_function_evaluation::{EvaluationError, FunctionTable};
 
 #[cfg(test)]
 mod tests {

@@ -1,9 +1,9 @@
 use crate::update_function::BmaExpressionNodeData::Terminal;
 use crate::update_function::{
-    AggregateFn, ArithOp, BmaExpressionNodeData, BmaUpdateFunction, Literal, UnaryFn,
+    AggregateFn, ArithOp, BmaExpressionNodeData, BmaUpdateFunction, InvalidBmaExpression, Literal,
+    UnaryFn,
 };
-use crate::{BmaNetwork, BmaVariable};
-use anyhow::anyhow;
+use crate::{BmaDecimal, BmaNetwork, BmaVariable};
 use num_traits::Zero;
 use rust_decimal::Decimal;
 use rust_decimal::RoundingStrategy::MidpointAwayFromZero;
@@ -20,6 +20,79 @@ use std::collections::{BTreeMap, HashSet};
 /// computation within the update function can involve
 pub type FunctionTable = Vec<(BTreeMap<u32, u32>, u32)>;
 
+/// Why the evaluation of a BMA function failed.
+///
+/// Every variant names what it is about: the variable the evaluation needed, the value the
+/// valuation lacked, the arithmetic that does not exist. An evaluation error is data, not a
+/// string: the converter reports it, and a caller can match on it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum EvaluationError {
+    /// The valuation holds no value for a variable the function references.
+    #[error(
+        "the valuation holds no value for the variable `{var_id}`, which the function references"
+    )]
+    MissingInput {
+        /// The variable the valuation lacks.
+        var_id: u32,
+    },
+    /// A division of the function divides by zero.
+    #[error("the function divides by zero")]
+    DivisionByZero,
+    /// An aggregation of the function holds no arguments.
+    #[error("the aggregation `{function}` requires at least one argument")]
+    EmptyAggregation {
+        /// The aggregation that holds no arguments.
+        function: String,
+    },
+    /// The network holds no variable with this id.
+    #[error("the network holds no variable with the id `{var_id}`")]
+    UnknownVariable {
+        /// The id that was named.
+        var_id: u32,
+    },
+    /// The update function of a variable is a formula the format's parser refused.
+    #[error(
+        "the update function of the variable `{var_id}` is not an expression the format reads: {source}"
+    )]
+    InvalidFormula {
+        /// The variable whose formula does not read.
+        var_id: u32,
+        /// What the parser refused and why.
+        #[source]
+        source: Box<InvalidBmaExpression>,
+    },
+    /// A variable has no update function and none was built for it.
+    #[error("the variable `{var_id}` has no update function")]
+    MissingUpdateFunction {
+        /// The variable that has no update function.
+        var_id: u32,
+    },
+    /// A constant variable holds a negative value.
+    #[error("the constant value `{value}` is negative; a level is not negative")]
+    NegativeConstant {
+        /// The value the function holds.
+        value: i32,
+    },
+    /// A constant variable holds a value that is not its level (nor zero).
+    #[error("the constant value `{value}` does not match the variable level `{level}`")]
+    ConstantMismatch {
+        /// The value the function holds.
+        value: u32,
+        /// The level of the variable.
+        level: u32,
+    },
+    /// The evaluation of a function stopped on an error of its own, with the function named.
+    #[error("the evaluation of `{expression}` failed: {source}")]
+    Evaluation {
+        /// The function that was evaluated.
+        expression: String,
+        /// What stopped it.
+        #[source]
+        source: Box<EvaluationError>,
+    },
+}
+
 impl BmaNetwork {
     /// Evaluate the BMA function expression assigned to the given variable. The result is a level
     /// within the allowed range of this variable (the value is truncated if it does not fit
@@ -35,16 +108,20 @@ impl BmaNetwork {
     ///
     /// See also: [`BmaNetwork::set_default_function`], [`BmaNetwork::populate_missing_functions`],
     /// [`BmaVariable::normalize_input_level`] and [`BmaUpdateFunction::evaluate_raw`].
-    pub fn evaluate(&self, var_id: u32, valuation: &BTreeMap<u32, u32>) -> anyhow::Result<u32> {
+    pub fn evaluate(
+        &self,
+        var_id: u32,
+        valuation: &BTreeMap<u32, u32>,
+    ) -> Result<u32, EvaluationError> {
         let target_var = self
             .find_variable(var_id)
-            .ok_or_else(|| anyhow!("Target variable with id `{var_id}` not found"))?;
+            .ok_or(EvaluationError::UnknownVariable { var_id })?;
 
         let mut normalized_valuation = BTreeMap::new();
         for (source_id, level) in valuation {
             let source_var = self
                 .find_variable(*source_id)
-                .ok_or_else(|| anyhow!("Source variable with id `{source_id}` not found"))?;
+                .ok_or(EvaluationError::UnknownVariable { var_id: *source_id })?;
             let normalized_level = target_var.normalize_input_level(source_var, *level);
             normalized_valuation.insert(*source_id, normalized_level);
         }
@@ -53,13 +130,16 @@ impl BmaNetwork {
             let function = match formula {
                 crate::model::bma_variable::Formula::Valid(function) => function,
                 crate::model::bma_variable::Formula::Invalid(error) => {
-                    return Err(anyhow!(error.to_string()));
+                    return Err(EvaluationError::InvalidFormula {
+                        var_id,
+                        source: Box::new(error.clone()),
+                    });
                 }
             };
             let raw_result = function.evaluate_raw(&normalized_valuation)?;
             Ok(target_var.normalize_output_level(raw_result))
         } else {
-            Err(anyhow!("No update function found for `{var_id}`"))
+            Err(EvaluationError::MissingUpdateFunction { var_id })
         }
     }
 
@@ -78,16 +158,19 @@ impl BmaNetwork {
     /// For constant variables, the update function always contains exactly one row, and the
     /// output for that row is either the sole value in the variable's domain, or `0`.
     ///
-    pub fn build_function_table(&self, var_id: u32) -> anyhow::Result<FunctionTable> {
+    pub fn build_function_table(&self, var_id: u32) -> Result<FunctionTable, EvaluationError> {
         let target_var = self
             .find_variable(var_id)
-            .ok_or_else(|| anyhow!("Target variable with id `{var_id}` not found"))?;
+            .ok_or(EvaluationError::UnknownVariable { var_id })?;
 
         let function = match target_var.formula() {
             None => self.build_default_update_function(var_id),
             Some(crate::model::bma_variable::Formula::Valid(function)) => function.clone(),
             Some(crate::model::bma_variable::Formula::Invalid(error)) => {
-                return Err(anyhow!(error.to_string()));
+                return Err(EvaluationError::InvalidFormula {
+                    var_id,
+                    source: Box::new(error.clone()),
+                });
             }
         };
 
@@ -96,7 +179,7 @@ impl BmaNetwork {
         for id in self.regulators(var_id, &None) {
             let var = self
                 .find_variable(id)
-                .ok_or_else(|| anyhow!("Regulator variable `{id}` does not exist"))?;
+                .ok_or(EvaluationError::UnknownVariable { var_id: id })?;
             regulators_map.insert(id, var);
         }
 
@@ -108,12 +191,15 @@ impl BmaNetwork {
             let output = match function.as_constant() {
                 Some(value) => {
                     let Ok(value) = u32::try_from(value) else {
-                        return Err(anyhow!("Constant value cannot be negative."));
+                        return Err(EvaluationError::NegativeConstant { value });
                     };
                     if value == 0 || value == const_level {
                         value
                     } else {
-                        return Err(anyhow!("Constant value does not match variable level."));
+                        return Err(EvaluationError::ConstantMismatch {
+                            value,
+                            level: const_level,
+                        });
                     }
                 }
                 // I would consider this an invalid model, but BMA seems to think this is fine,
@@ -134,7 +220,7 @@ impl BmaVariable {
     /// with the range of this variable (see also the discussion in
     /// [`BmaUpdateFunction::evaluate_raw`]).
     #[must_use]
-    pub fn normalize_input_level(&self, input: &BmaVariable, value: u32) -> Decimal {
+    pub fn normalize_input_level(&self, input: &BmaVariable, value: u32) -> BmaDecimal {
         // input \in [a,b]
         // self \in [c,d]
         // (value-a)*(d-c)/(b-a)+c
@@ -144,17 +230,20 @@ impl BmaVariable {
 
         if a == b {
             // For constants, the value is always taken as is.
-            return Decimal::from(value);
+            return BmaDecimal::from_decimal(Decimal::from(value));
         }
         let numerator = (value - a) * (d - c);
         let denominator = b - a;
-        (Decimal::from(numerator) / Decimal::from(denominator)) + Decimal::from(c)
+        BmaDecimal::from_decimal(
+            (Decimal::from(numerator) / Decimal::from(denominator)) + Decimal::from(c),
+        )
     }
 
     /// Normalize the output level of this variable. This means (a) round the output correctly,
     /// (b) truncate it to the range of this variable.
     #[must_use]
-    pub fn normalize_output_level(&self, value: Decimal) -> u32 {
+    pub fn normalize_output_level(&self, value: BmaDecimal) -> u32 {
+        let value = value.decimal();
         let (low, high) = (i64::from(self.min_level()), i64::from(self.max_level()));
         // BMA seems to be using round half up / round half away from zero convention, which
         // is also implemented here. However, if you see any weird behavior in your results,
@@ -175,7 +264,7 @@ impl BmaVariable {
         &self,
         function: &BmaUpdateFunction,
         regulators_map: &BTreeMap<u32, &BmaVariable>,
-    ) -> anyhow::Result<FunctionTable> {
+    ) -> Result<FunctionTable, EvaluationError> {
         let regulators: Vec<_> = regulators_map.values().copied().collect();
 
         let mut table = Vec::new();
@@ -191,7 +280,12 @@ impl BmaVariable {
 
             let raw_result = match function.evaluate_raw(&normalized_valuation) {
                 Ok(result) => result,
-                Err(e) => return Err(anyhow!("Cannot evaluate {function} in {valuation:?}: {e}")),
+                Err(e) => {
+                    return Err(EvaluationError::Evaluation {
+                        expression: function.to_string(),
+                        source: Box::new(e),
+                    });
+                }
             };
 
             table.push((valuation, self.normalize_output_level(raw_result)));
@@ -260,28 +354,41 @@ impl BmaUpdateFunction {
     /// or constructor, but the user could make a custom function with no arguments.
     ///
     /// See also [`BmaNetwork::evaluate`].
-    pub fn evaluate_raw(&self, valuation: &BTreeMap<u32, Decimal>) -> anyhow::Result<Decimal> {
+    pub fn evaluate_raw(
+        &self,
+        valuation: &BTreeMap<u32, BmaDecimal>,
+    ) -> Result<BmaDecimal, EvaluationError> {
+        let converted: BTreeMap<u32, Decimal> = valuation
+            .iter()
+            .map(|(id, value)| (*id, value.decimal()))
+            .collect();
+        self.evaluate_decimal(&converted)
+            .map(BmaDecimal::from_decimal)
+    }
+}
+
+impl BmaUpdateFunction {
+    /// The recursive work of [`BmaUpdateFunction::evaluate_raw`], over the raw decimals.
+    fn evaluate_decimal(
+        &self,
+        valuation: &BTreeMap<u32, Decimal>,
+    ) -> Result<Decimal, EvaluationError> {
         match &self.as_data() {
             Terminal(Literal::Const(value)) => Ok(Decimal::from(*value)),
-            Terminal(Literal::Var(var_id)) => {
-                if let Some(value) = valuation.get(var_id) {
-                    Ok(*value)
-                } else {
-                    Err(anyhow!(format!(
-                        "Missing input value for variable `{var_id}`"
-                    )))
-                }
-            }
+            Terminal(Literal::Var(var_id)) => valuation
+                .get(var_id)
+                .copied()
+                .ok_or(EvaluationError::MissingInput { var_id: *var_id }),
             BmaExpressionNodeData::Arithmetic(operator, left, right) => {
-                let left_value = left.evaluate_raw(valuation)?;
-                let right_value = right.evaluate_raw(valuation)?;
+                let left_value = left.evaluate_decimal(valuation)?;
+                let right_value = right.evaluate_decimal(valuation)?;
                 let res = match operator {
                     ArithOp::Plus => left_value + right_value,
                     ArithOp::Minus => left_value - right_value,
                     ArithOp::Mult => left_value * right_value,
                     ArithOp::Div => {
                         if right_value == Decimal::zero() {
-                            return Err(anyhow!("Division by zero"));
+                            return Err(EvaluationError::DivisionByZero);
                         }
                         left_value / right_value
                     }
@@ -289,7 +396,7 @@ impl BmaUpdateFunction {
                 Ok(res)
             }
             BmaExpressionNodeData::Unary(function, child_node) => {
-                let child_value = child_node.evaluate_raw(valuation)?;
+                let child_value = child_node.evaluate_decimal(valuation)?;
                 let res = match function {
                     UnaryFn::Abs => child_value.abs(),
                     UnaryFn::Ceil => child_value.ceil(),
@@ -300,14 +407,14 @@ impl BmaUpdateFunction {
             }
             BmaExpressionNodeData::Aggregation(function, arguments) => {
                 if arguments.is_empty() {
-                    return Err(anyhow!(
-                        "At least one argument is required for `{function}`"
-                    ));
+                    return Err(EvaluationError::EmptyAggregation {
+                        function: function.to_string(),
+                    });
                 }
                 let arg_values = arguments
                     .iter()
-                    .map(|arg| arg.evaluate_raw(valuation))
-                    .collect::<anyhow::Result<Vec<_>>>()?;
+                    .map(|arg| arg.evaluate_decimal(valuation))
+                    .collect::<Result<Vec<_>, _>>()?;
                 let res = match function {
                     AggregateFn::Avg => {
                         let count = i64::try_from(arg_values.len())
@@ -369,15 +476,15 @@ fn generate_input_valuations(variables: &[&BmaVariable]) -> Vec<BTreeMap<u32, u3
 
 #[cfg(test)]
 mod tests {
+    use crate::BmaDecimal;
     use crate::update_function::expression_parser::parse_bma_formula;
     use crate::update_function::tests::{and_model, complex_model};
     use crate::update_function::{BmaUpdateFunction, FunctionTable};
-    use rust_decimal::Decimal;
     use std::collections::{BTreeMap, HashSet};
 
     /// Utility method for quickly building decimals.
-    fn d(x: u32) -> Decimal {
-        Decimal::from(x)
+    fn d(x: u32) -> BmaDecimal {
+        BmaDecimal::from(x)
     }
 
     #[test]
@@ -424,7 +531,7 @@ mod tests {
     fn test_evaluate_arithmetic_plus() {
         let expression = BmaUpdateFunction::try_from("2 + 3").unwrap();
         let result = expression.evaluate_raw(&BTreeMap::default()).unwrap();
-        assert_eq!(result, Decimal::from(5));
+        assert_eq!(result, d(5));
     }
 
     #[test]
@@ -461,7 +568,7 @@ mod tests {
     fn test_evaluate_aggregation_min() {
         let expression = BmaUpdateFunction::try_from("min(1, 2 - 4, 3)").unwrap();
         let result = expression.evaluate_raw(&BTreeMap::default()).unwrap();
-        assert_eq!(result, Decimal::from(-2));
+        assert_eq!(result, BmaDecimal::from(-2));
     }
 
     #[test]

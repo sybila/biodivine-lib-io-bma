@@ -221,6 +221,7 @@ impl Validation for BmaModel {
 
 #[cfg(test)]
 mod tests {
+    use crate::BmaDecimal;
     use crate::model::bma_variable::RegulatorErrorType::UnusedRelationship;
     use crate::model::tests::{simple_layout, simple_network};
     use crate::{
@@ -235,7 +236,6 @@ mod tests {
     use BmaRelationshipError::{IdNotUnique, TargetVariableNotFound};
     use BmaVariableError::{RangeInvalid, UpdateFunctionRegulatorInvalid};
     use RelationshipType::{Activator, Inhibitor};
-    use rust_decimal::Decimal;
     use std::collections::{BTreeMap, HashSet};
 
     #[test]
@@ -282,7 +282,7 @@ mod tests {
                     BmaLayoutContainer::new(4, "comp2"),
                 ],
                 "Lorem ipsum".to_string(),
-                Some(Decimal::from(10) / Decimal::from(3)),
+                Some(BmaDecimal::from(3)),
                 None,
             ),
             BTreeMap::default(),

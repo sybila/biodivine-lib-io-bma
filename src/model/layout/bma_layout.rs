@@ -1,8 +1,8 @@
+use crate::BmaDecimal;
 use crate::{
     BmaLayoutContainer, BmaLayoutContainerError, BmaLayoutVariable, BmaLayoutVariableError,
     BmaModel, ContextualValidation, ErrorReporter,
 };
-use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use thiserror::Error;
@@ -17,8 +17,8 @@ pub struct BmaLayout {
     variables: Vec<BmaLayoutVariable>,
     containers: Vec<BmaLayoutContainer>,
     description: String,
-    zoom_level: Option<Decimal>,
-    pan: Option<(Decimal, Decimal)>,
+    zoom_level: Option<BmaDecimal>,
+    pan: Option<(BmaDecimal, BmaDecimal)>,
 }
 
 impl BmaLayout {
@@ -54,13 +54,13 @@ impl BmaLayout {
 
     /// The zoom level of the canvas, when the file carries one.
     #[must_use]
-    pub fn zoom_level(&self) -> Option<Decimal> {
+    pub fn zoom_level(&self) -> Option<BmaDecimal> {
         self.zoom_level
     }
 
     /// The pan of the canvas, when the file carries one.
     #[must_use]
-    pub fn pan(&self) -> Option<(Decimal, Decimal)> {
+    pub fn pan(&self) -> Option<(BmaDecimal, BmaDecimal)> {
         self.pan
     }
 
@@ -70,12 +70,12 @@ impl BmaLayout {
     }
 
     /// Sets the zoom level of the canvas.
-    pub fn set_zoom_level(&mut self, zoom_level: Option<Decimal>) {
+    pub fn set_zoom_level(&mut self, zoom_level: Option<BmaDecimal>) {
         self.zoom_level = zoom_level;
     }
 
     /// Sets the pan of the canvas.
-    pub fn set_pan(&mut self, pan: Option<(Decimal, Decimal)>) {
+    pub fn set_pan(&mut self, pan: Option<(BmaDecimal, BmaDecimal)>) {
         self.pan = pan;
     }
 
@@ -187,8 +187,8 @@ impl BmaLayout {
         variables: Vec<BmaLayoutVariable>,
         containers: Vec<BmaLayoutContainer>,
         description: String,
-        zoom_level: Option<Decimal>,
-        pan: Option<(Decimal, Decimal)>,
+        zoom_level: Option<BmaDecimal>,
+        pan: Option<(BmaDecimal, BmaDecimal)>,
     ) -> Self {
         BmaLayout {
             variables,
