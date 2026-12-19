@@ -13,7 +13,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use std::cmp::max;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// Main structure with all the important parts of a BMA model.
@@ -37,8 +37,11 @@ pub struct BmaModel {
     pub layout: BmaLayout,
     /// Stores additional metadata like `biocheck_version` that is sometimes present in the XML.
     /// Metadata is usually empty.
+    ///
+    /// The map is ordered (`BTreeMap`), so iteration and serialization of the metadata are
+    /// deterministic: reading a model, writing it and reading it again gives the same bytes.
     #[serde(flatten)]
-    pub metadata: HashMap<String, String>,
+    pub metadata: BTreeMap<String, String>,
 }
 
 impl BmaModel {
@@ -71,7 +74,7 @@ impl BmaModel {
     /// Create a new BMA model with a given network, layout, and metadata.
     /// This is just a constructor wrapper, it does not check the validity of the model.
     #[must_use]
-    pub fn new(network: BmaNetwork, layout: BmaLayout, metadata: HashMap<String, String>) -> Self {
+    pub fn new(network: BmaNetwork, layout: BmaLayout, metadata: BTreeMap<String, String>) -> Self {
         BmaModel {
             network,
             layout,
@@ -130,7 +133,7 @@ mod tests {
     use BmaVariableError::{RangeInvalid, UpdateFunctionRegulatorInvalid};
     use RelationshipType::{Activator, Inhibitor};
     use rust_decimal::Decimal;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::{BTreeMap, HashSet};
 
     #[test]
     fn default_model_is_valid() {
@@ -143,7 +146,7 @@ mod tests {
         let model = BmaModel {
             network: simple_network(),
             layout: simple_layout(),
-            metadata: HashMap::default(),
+            metadata: BTreeMap::default(),
         };
         model.validate().unwrap();
         assert!(!model.is_boolean());
@@ -179,7 +182,7 @@ mod tests {
                 zoom_level: Some(Decimal::from(10) / Decimal::from(3)),
                 pan: None,
             },
-            metadata: HashMap::default(),
+            metadata: BTreeMap::default(),
         };
 
         let expected = vec![
@@ -241,7 +244,7 @@ mod tests {
         let model = BmaModel {
             network,
             layout: BmaLayout::default(),
-            metadata: HashMap::default(),
+            metadata: BTreeMap::default(),
         };
 
         let regulators = model.network.get_regulators(2, &Some(Activator));
@@ -250,5 +253,48 @@ mod tests {
         assert_eq!(regulators, HashSet::from_iter(vec![1]));
         let regulators = model.network.get_regulators(2, &None);
         assert_eq!(regulators, HashSet::from_iter(vec![1, 3]));
+    }
+
+    /// Defect B6: the model metadata used to be a `HashMap`, so its iteration order —
+    /// and the order in which the derived `Serialize` wrote the keys — was
+    /// nondeterministic. The metadata is now a `BTreeMap`: iteration is sorted and
+    /// serialization is deterministic, independent of how the entries were inserted.
+    #[test]
+    fn b6_metadata_iteration_and_serialization_are_deterministic() {
+        let mut metadata = BTreeMap::new();
+        // Insert in a non-sorted order; the map must sort regardless.
+        for (key, value) in [
+            ("zebra", "2"),
+            ("biocheck_version", "3"),
+            ("alpha", "1"),
+            ("middle", "4"),
+        ] {
+            metadata.insert(key.to_string(), value.to_string());
+        }
+        let model = BmaModel {
+            network: simple_network(),
+            layout: simple_layout(),
+            metadata,
+        };
+
+        // Iteration is in sorted key order ...
+        let keys: Vec<&str> = model.metadata.keys().map(String::as_str).collect();
+        assert_eq!(keys, vec!["alpha", "biocheck_version", "middle", "zebra"]);
+
+        // ... and the derived serialization writes the keys in that same order,
+        // so writing a model twice (or from two identically-filled models) gives
+        // the same bytes.
+        let first = serde_json::to_string(&model).unwrap();
+        let second = serde_json::to_string(&model).unwrap();
+        assert_eq!(first, second);
+
+        let positions = ["alpha", "biocheck_version", "middle", "zebra"]
+            .iter()
+            .map(|key| first.find(format!("\"{key}\"").as_str()).unwrap())
+            .collect::<Vec<_>>();
+        assert!(
+            positions.windows(2).all(|w| w[0] < w[1]),
+            "metadata keys are not in sorted order in the output: {first}"
+        );
     }
 }

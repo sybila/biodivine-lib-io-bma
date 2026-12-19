@@ -2,7 +2,7 @@ use crate::serde::xml::{XmlContainers, XmlLayout, XmlRelationships, XmlVariables
 use crate::utils::clone_into_vec;
 use crate::{BmaLayout, BmaModel, BmaNetwork};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// An intermediate structure purely for deserializing XML BMA models.
 ///
@@ -102,7 +102,7 @@ impl From<XmlBmaModel> for BmaModel {
         let layout = BmaLayout::from(&value);
 
         // Metadata can be constructed from various XML fields
-        let mut metadata = HashMap::new();
+        let mut metadata = BTreeMap::new();
         if let Some(biocheck_version) = &value.biocheck_version {
             metadata.insert("biocheck_version".to_string(), biocheck_version.clone());
         }

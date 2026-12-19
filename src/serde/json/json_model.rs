@@ -1,7 +1,7 @@
 use crate::serde::json::{JsonLayout, JsonNetwork};
 use crate::{BmaModel, BmaNetwork};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// An intermediate structure purely for deserializing JSON BMA models.
 ///
@@ -60,7 +60,7 @@ impl From<JsonBmaModel> for BmaModel {
             .unwrap_or_default(); // Default empty layout, if layout is not provided.
 
         // Metadata is not present in JsonBmaModel
-        let metadata = HashMap::new();
+        let metadata = BTreeMap::new();
 
         BmaModel::new(model, layout, metadata)
     }

@@ -7,7 +7,7 @@ use anyhow::anyhow;
 use biodivine_lib_param_bn::BooleanNetwork;
 use biodivine_lib_param_bn::Monotonicity::Inhibition;
 use rust_decimal::Decimal;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// Construct a [`BmaModel`] instance from a provided [`BooleanNetwork`].
 ///
@@ -136,7 +136,7 @@ impl TryFrom<&BooleanNetwork> for BmaModel {
             pan: None,
         };
 
-        Ok(BmaModel::new(model, layout, HashMap::new()))
+        Ok(BmaModel::new(model, layout, BTreeMap::new()))
     }
 }
 

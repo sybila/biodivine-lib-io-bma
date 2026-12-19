@@ -25,7 +25,7 @@ pub use bma_update_function_evaluation::FunctionTable;
 mod tests {
     use crate::update_function::BmaUpdateFunction;
     use crate::{BmaLayout, BmaModel, BmaNetwork, BmaRelationship, BmaVariable};
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     /// Build a model with two variables, each having update function "a * b" (boolean AND on {0,1}).
     pub fn and_model() -> BmaModel {
@@ -46,7 +46,7 @@ mod tests {
                 ],
             },
             layout: BmaLayout::default(),
-            metadata: HashMap::default(),
+            metadata: BTreeMap::default(),
         }
     }
 
@@ -70,7 +70,7 @@ mod tests {
                 ],
             },
             layout: BmaLayout::default(),
-            metadata: HashMap::default(),
+            metadata: BTreeMap::default(),
         }
     }
 }
