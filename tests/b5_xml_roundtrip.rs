@@ -120,7 +120,6 @@ fn b5_xml_round_trip_changes_nothing_beyond_what_is_reported() {
 
 #[test]
 fn b5_zoom_pan_and_layout_survive_when_present() {
-
     let network = BmaNetwork::new(vec![BmaVariable::new_boolean(1, "a", None)], Vec::new());
     let mut layout = BmaLayout::default();
     // Every XML `<Variable>` carries its layout information, so a model whose
