@@ -96,6 +96,12 @@ fn cast_id(bdd_variable: BddVariable) -> VariableId {
 ///
 /// A valid regulatory graph is inferred at the end of the conversion, because the binarization
 /// tends to mess with the relationships anyway.
+///
+/// Each BMA variable becomes one Boolean variable per level (except the minimum), named
+/// `v{bma_id}_{name}_b{level}`, where `{name}` is the BMA variable name sanitized to the
+/// `.aeon` identifier vocabulary: every character outside `[a-zA-Z0-9_]` becomes `_`. The
+/// sanitization is not invertible for the replaced characters, but the BMA variable id kept
+/// in the name still identifies the source variable.
 impl TryFrom<&BmaModel> for BooleanNetwork {
     type Error = anyhow::Error;
 
@@ -473,6 +479,77 @@ mod tests {
     use std::cmp::max;
     use std::collections::BTreeMap;
 
+    /// Defect B2: variable names containing characters that cannot appear in an `.aeon`
+    /// identifier (for example `IL-2`, `a b`, `x+y`, `p53.act`) were written into the
+    /// generated `.aeon` text unchanged, so the text could not be read back — worse,
+    /// `IL-2` inside an expression parses as the subtraction `IL - 2`. The conversion
+    /// now sanitizes every name into the `[a-zA-Z0-9_]` identifier vocabulary of the
+    /// `.aeon` format, keeping the variable id and the level in the generated name.
+    #[test]
+    fn b2_aeon_export_produces_valid_names_that_read_back() {
+        use crate::{BmaLayout, BmaNetwork, BmaVariable};
+
+        // The first four are the name shapes reported for this defect; the rest are
+        // names actually present in the repository's model files (`Skin1D.json`,
+        // `VPC_lin15ko.json`, `Leukaemia.json`, ...).
+        let names = [
+            "IL-2",
+            "a b",
+            "x+y",
+            "p53.act",
+            "Ligand-in",
+            "B-Cat",
+            "BCat exp",
+            "LET-23",
+        ];
+        let variables = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| BmaVariable::new_boolean(u32::try_from(i).unwrap() + 1, name, None))
+            .collect::<Vec<_>>();
+        let model = BmaModel::new(
+            BmaNetwork::new(variables, Vec::new()),
+            BmaLayout::default(),
+            BTreeMap::default(),
+        );
+
+        let network = BooleanNetwork::try_from(&model).unwrap();
+        let aeon_text = network.to_string();
+
+        // The generated text must be readable back by the `.aeon` parser ...
+        let reparsed = BooleanNetwork::try_from(aeon_text.as_str())
+            .unwrap_or_else(|e| panic!("generated .aeon text does not parse: {e}\n{aeon_text}"));
+        assert_eq!(reparsed.num_vars(), network.num_vars());
+
+        // ... every variable name in it must be a valid `.aeon` identifier, and the
+        // original name must still be recognizable: the generated identifier keeps
+        // the BMA variable id and the sanitized name.
+        for var in reparsed.variables() {
+            let name = reparsed.get_variable_name(var).clone();
+            assert!(
+                BooleanNetwork::is_valid_name(&name),
+                "invalid .aeon name generated: {name:?}"
+            );
+        }
+        // Every original name sanitized to `[a-zA-Z0-9_]` appears in some generated name.
+        for name in names {
+            let sanitized: String = name
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            assert!(
+                aeon_text.contains(&sanitized),
+                "sanitized name {sanitized:?} (from {name:?}) missing from the output"
+            );
+        }
+    }
+
     #[test]
     fn basic_binarization_test() {
         let folders = [
@@ -808,6 +885,10 @@ mod tests {
 
     #[test]
     fn test_traps_leukaemia() {
+        // The names are the ones recovered from the generated `.aeon` variable names,
+        // so characters outside the `.aeon` identifier vocabulary appear as `_`
+        // (the B2 sanitization); the original names are "Correct Differentiation",
+        // "FLI-1", "Growth Arrest" and "Self Renewal Capacity".
         let names = vec![
             "Abi1_and_2",
             "Akt",
@@ -822,17 +903,17 @@ mod tests {
             "Bim_FasL",
             "CEBPA",
             "Cbl",
-            "Correct Differentiation",
+            "Correct_Differentiation",
             "CrkL",
             "EPOR",
             "EPO",
             "ERK",
-            "FLI-1",
+            "FLI_1",
             "FoxO",
             "Frizzled",
             "GHR",
             "GH",
-            "Growth Arrest",
+            "Growth_Arrest",
             "Gsk3B",
             "HCK",
             "HNRPK",
@@ -855,7 +936,7 @@ mod tests {
             "SRC",
             "STAT3",
             "STAT5",
-            "Self Renewal Capacity",
+            "Self_Renewal_Capacity",
             "Sos",
             "TCF",
             "VEGFR2",

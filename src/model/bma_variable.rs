@@ -139,20 +139,28 @@ impl BmaVariable {
     }
 }
 
+/// The characters an `.aeon` identifier may contain. The `.aeon` text format
+/// (as implemented by `biodivine-lib-param-bn`) only knows identifiers matching
+/// `[a-zA-Z0-9_]+`; every other character — spaces, `-`, `+`, `.`, `/`, `?`,
+/// operator symbols, non-ASCII letters — has to be replaced when a BMA variable
+/// name is written into generated `.aeon` text (defect B2).
 #[cfg(feature = "param-bn")]
-const NOT_IN_VAR_NAME: [char; 11] = ['!', '&', '|', '^', '=', '<', '>', '(', ')', '?', ':'];
+fn is_valid_name_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
 
-/// Make sure a name is safe for use with lib-bdd and lib-param-bn
+/// Make sure a name is safe for use with lib-bdd and lib-param-bn: every character
+/// outside the `.aeon` identifier vocabulary becomes `_`. The replacement is
+/// injective within one variable — the generated identifier also carries the
+/// variable id and the level (`v{id}_{name}_b{level}`), and the id is unique per
+/// variable — so two different variables (or two different levels of one variable)
+/// never produce the same name. The mapping is not invertible for characters that
+/// were replaced (several source characters share `_`), but the variable id in the
+/// generated name still identifies the source variable.
 #[cfg(feature = "param-bn")]
 fn sanitize_name(name: &str) -> String {
     name.chars()
-        .map(|it| {
-            if NOT_IN_VAR_NAME.contains(&it) {
-                '_'
-            } else {
-                it
-            }
-        })
+        .map(|it| if is_valid_name_char(it) { it } else { '_' })
         .collect::<String>()
 }
 
