@@ -40,10 +40,51 @@ use thiserror::Error;
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BmaVariable {
-    pub id: u32,
-    pub name: String,
-    pub range: (u32, u32),
-    pub formula: Option<Result<BmaUpdateFunction, InvalidBmaExpression>>,
+    id: u32,
+    name: String,
+    range: (u32, u32),
+    formula: Option<Formula>,
+}
+
+/// The update formula of a [`BmaVariable`], in either of the two states a *read* formula can
+/// be in: parsed, or not.
+///
+/// A formula the format's parser cannot read is kept as the text it was written as, together
+/// with the error that says why it does not read: a model read from a file holds what the file
+/// says, and a broken formula is part of what the file says (the converter reports it as
+/// `invalid-formula`). A formula built by hand is always [`Formula::Valid`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Formula {
+    /// A formula the parser read.
+    Valid(BmaUpdateFunction),
+    /// The text the parser refused, with the error that says why.
+    Invalid(InvalidBmaExpression),
+}
+
+impl Formula {
+    /// The parsed function, when this is a [`Formula::Valid`].
+    #[must_use]
+    pub fn as_valid(&self) -> Option<&BmaUpdateFunction> {
+        match self {
+            Formula::Valid(function) => Some(function),
+            Formula::Invalid(_) => None,
+        }
+    }
+
+    /// The error of the refused text, when this is a [`Formula::Invalid`].
+    #[must_use]
+    pub fn as_invalid(&self) -> Option<&InvalidBmaExpression> {
+        match self {
+            Formula::Valid(_) => None,
+            Formula::Invalid(error) => Some(error),
+        }
+    }
+
+    /// Whether the formula was parsed.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        matches!(self, Formula::Valid(_))
+    }
 }
 
 impl BmaVariable {
@@ -64,7 +105,75 @@ impl BmaVariable {
             id,
             name: name.to_string(),
             range,
-            formula: formula.map(Ok),
+            formula: formula.map(Formula::Valid),
+        }
+    }
+
+    /// The identifier of the variable.
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// The name of the variable (may be blank).
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The inclusive range of levels this variable can take.
+    #[must_use]
+    pub fn range(&self) -> (u32, u32) {
+        self.range
+    }
+
+    /// The update formula of the variable, in either of its two states.
+    #[must_use]
+    pub fn formula(&self) -> Option<&Formula> {
+        self.formula.as_ref()
+    }
+
+    /// Sets the name of the variable.
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        self.name = name.into();
+    }
+
+    /// Sets the inclusive range of levels.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BmaVariableError::RangeInvalid`] when the range is not an interval (its start
+    /// is above its end). A range that holds a single value is allowed: the variable is then a
+    /// constant.
+    pub fn set_range(&mut self, range: (u32, u32)) -> Result<(), BmaVariableError> {
+        if range.0 > range.1 {
+            return Err(BmaVariableError::RangeInvalid { id: self.id, range });
+        }
+        self.range = range;
+        Ok(())
+    }
+
+    /// Sets the update formula, from a parsed function (or removes it with `None`).
+    pub fn set_formula(&mut self, formula: Option<BmaUpdateFunction>) {
+        self.formula = formula.map(Formula::Valid);
+    }
+
+    /// Replaces the formula and returns the previous one; for the crate's own network edits.
+    pub(crate) fn replace_formula(&mut self, formula: Formula) -> Option<Formula> {
+        self.formula.replace(formula)
+    }
+
+    /// Builds a variable from its parts, for the file readers (which keep an unreadable
+    /// formula) and the crate's own tests.
+    /// Builds a variable from its parts. The formula may be in the invalid state a file read
+    /// produces ([`Formula::Invalid`]); a variable built by hand uses [`BmaVariable::new`].
+    #[must_use]
+    pub fn from_parts(id: u32, name: String, range: (u32, u32), formula: Option<Formula>) -> Self {
+        BmaVariable {
+            id,
+            name,
+            range,
+            formula,
         }
     }
 
@@ -82,13 +191,10 @@ impl BmaVariable {
 
     #[must_use]
     pub fn formula_string(&self) -> String {
-        if let Some(formula) = &self.formula {
-            match formula {
-                Ok(f) => f.to_string(),
-                Err(e) => e.expression.clone(),
-            }
-        } else {
-            String::default()
+        match self.formula.as_ref() {
+            Some(Formula::Valid(function)) => function.to_string(),
+            Some(Formula::Invalid(error)) => error.expression_text().to_owned(),
+            None => String::default(),
         }
     }
 
@@ -108,11 +214,11 @@ impl BmaVariable {
         self.range == (0, 1)
     }
 
-    /// Returns a reference to the update function of this variable, assuming the function is
-    /// set and was parsed successfully.
+    /// Returns a reference to the update function of this variable, when it is set and was
+    /// parsed successfully; [`BmaVariable::formula`] gives both states.
     #[must_use]
     pub fn try_get_update_function(&self) -> Option<&BmaUpdateFunction> {
-        self.formula.as_ref().and_then(|it| it.as_ref().ok())
+        self.formula.as_ref().and_then(|formula| formula.as_valid())
     }
 
     /// Create a string identifier that contains the variable ID, variable name (if set) and
@@ -255,7 +361,7 @@ impl ContextualValidation<BmaNetwork> for BmaVariable {
         }
 
         // Ensure that the variable id is unique within the enclosing BmaNetwork.
-        let Ok(is_unique) = is_unique_id(&context.variables, self, |x| x.id) else {
+        let Ok(is_unique) = is_unique_id(context.variables(), self, BmaVariable::id) else {
             // This is not a validation error; this violates the whole contract of the validation
             // mechanism and is therefore allowed to fail (instead of returning an error).
             panic!("Precondition violation: validated variable is not part of the `BmaNetwork`.")
@@ -265,7 +371,7 @@ impl ContextualValidation<BmaNetwork> for BmaVariable {
             reporter.report(BmaVariableError::IdNotUnique { id: self.id });
         }
 
-        if let Some(Err(error)) = &self.formula {
+        if let Some(Formula::Invalid(error)) = &self.formula {
             reporter.report(BmaVariableError::UpdateFunctionExpressionInvalid {
                 id: self.id,
                 source: error.clone(),
@@ -310,7 +416,7 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
             };
             if let Some(error_type) = error_type {
                 reporter.report(UpdateFunctionRegulatorInvalid {
-                    id: variable.id,
+                    id: variable.id(),
                     regulator: reg_var,
                     expression: formula.to_string(),
                     source: error_type,
@@ -327,28 +433,30 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
 
     // Also, do not try to validate function table if the formula is already
     // known to be corrupted.
-    let expression = match &variable.formula {
+    let expression = match &variable.formula() {
         None => context
-            .build_default_update_function(variable.id)
+            .build_default_update_function(variable.id())
             .to_string(),
-        Some(Ok(formula)) => formula.to_string(),
-        Some(Err(_)) => return,
+        Some(Formula::Valid(formula)) => formula.to_string(),
+        Some(Formula::Invalid(_)) => return,
     };
 
     // 2. All declared regulations have valid monotonicity and essentiality.
 
-    let function_table = context.build_function_table(variable.id);
+    let function_table = context.build_function_table(variable.id());
     match function_table {
         Err(error) => reporter.report(CannotBuildFunctionTable {
-            id: variable.id,
+            id: variable.id(),
             error: error.to_string(),
             expression,
         }),
         Ok(mut function_table) => {
-            let declared_activators: Vec<u32> =
-                context.regulators(variable.id, &Some(Activator)).collect();
-            let declared_inhibitors: Vec<u32> =
-                context.regulators(variable.id, &Some(Inhibitor)).collect();
+            let declared_activators: Vec<u32> = context
+                .regulators(variable.id(), &Some(Activator))
+                .collect();
+            let declared_inhibitors: Vec<u32> = context
+                .regulators(variable.id(), &Some(Inhibitor))
+                .collect();
 
             for reg_var in regulators {
                 let regulator = context
@@ -364,7 +472,7 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
                 let observed = infer_relationship_type(&mut function_table, *reg_var);
                 if observed.is_empty() {
                     reporter.report(UpdateFunctionRegulatorInvalid {
-                        id: variable.id,
+                        id: variable.id(),
                         regulator: *reg_var,
                         source: RegulatorErrorType::UnusedRelationship,
                         expression: expression.clone(),
@@ -379,7 +487,7 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
                     }
                     if declared != observed {
                         reporter.report(UpdateFunctionRegulatorInvalid {
-                            id: variable.id,
+                            id: variable.id(),
                             regulator: *reg_var,
                             source: RegulatorErrorType::BadMonotonicity { declared, observed },
                             expression: expression.clone(),
@@ -405,7 +513,7 @@ fn validate_constant_variable_update<R: ErrorReporter<BmaVariableError>>(
     // A constant should have no regulators.
     if !regulators.is_empty() {
         reporter.report(ConstantWithRegulators {
-            id: variable.id,
+            id: variable.id(),
             value: const_value,
             regulators: regulators.to_vec(),
         });
@@ -413,7 +521,7 @@ fn validate_constant_variable_update<R: ErrorReporter<BmaVariableError>>(
 
     // A constant should have update function that is either empty, or constant/zero
     // (if the function is corrupted, just ignore it, it will be reported as other error).
-    if let Some(Ok(formula)) = &variable.formula {
+    if let Some(Formula::Valid(formula)) = &variable.formula() {
         let is_ok = if let Some(const_i32) = formula.as_constant() {
             // If the function is constant, the value must be zero or constant.
             u32::try_from(const_i32).is_ok_and(|it| it == 0 || it == const_value)
@@ -423,7 +531,7 @@ fn validate_constant_variable_update<R: ErrorReporter<BmaVariableError>>(
         };
         if !is_ok {
             reporter.report(ConstantWithUpdateFunction {
-                id: variable.id,
+                id: variable.id(),
                 value: const_value,
                 expression: formula.to_string(),
             });
@@ -526,34 +634,31 @@ mod tests {
     };
 
     fn network_for_variable(variable: &BmaVariable) -> BmaNetwork {
-        BmaNetwork {
-            variables: vec![variable.clone()],
-            ..Default::default()
-        }
+        BmaNetwork::from_parts(String::new(), vec![variable.clone()], Vec::new())
+    }
+
+    /// A network holding `variable` and one relationship to it (or to a variable that is not
+    /// there, which is what the regulator-validation tests need).
+    fn network_with_relationship(
+        variable: &BmaVariable,
+        relationship: BmaRelationship,
+    ) -> BmaNetwork {
+        BmaNetwork::from_parts(String::new(), vec![variable.clone()], vec![relationship])
     }
 
     #[test]
     fn range_getters() {
-        let variable = BmaVariable {
-            range: (1, 3),
-            ..Default::default()
-        };
+        let variable = BmaVariable::from_parts(0, String::new(), (1, 3), None);
         assert_eq!(variable.min_level(), 1);
         assert_eq!(variable.max_level(), 3);
     }
 
     #[test]
     fn name_or_default() {
-        let variable = BmaVariable {
-            name: "foo".to_string(),
-            ..Default::default()
-        };
-        assert_eq!(variable.name, "foo");
-        let variable = BmaVariable {
-            id: 3,
-            ..Default::default()
-        };
-        assert_eq!(variable.name, "");
+        let variable = BmaVariable::from_parts(0, "foo".to_string(), (0, 1), None);
+        assert_eq!(variable.name(), "foo");
+        let variable = BmaVariable::from_parts(3, String::new(), (0, 1), None);
+        assert_eq!(variable.name(), "");
     }
 
     #[test]
@@ -561,9 +666,12 @@ mod tests {
         let formula = BmaUpdateFunction::try_from("var(0) - var(1)").unwrap();
         let variable = BmaVariable::new(5, "foo", (1, 3), Some(formula));
         let serialized = serde_json::to_string(&variable).unwrap();
+        // The formula is a `Formula` now: `Valid` for a parsed function, `Invalid` for the
+        // text a file wrote and the parser refused. The file formats go through the JSON/XML
+        // layer, whose wire names (`Formula` as a string) are unchanged.
         assert_eq!(
             serialized,
-            r#"{"id":5,"name":"foo","range":[1,3],"formula":{"Ok":"(var(0) - var(1))"}}"#
+            r#"{"id":5,"name":"foo","range":[1,3],"formula":{"Valid":"(var(0) - var(1))"}}"#
         );
         let deserialized: BmaVariable = serde_json::from_str(&serialized).unwrap();
         assert_eq!(variable, deserialized);
@@ -625,10 +733,8 @@ mod tests {
     fn duplicate_ids() {
         let v1 = BmaVariable::default();
         let v2 = BmaVariable::default();
-        let network = BmaNetwork {
-            variables: vec![v1.clone(), v2.clone()],
-            ..Default::default()
-        };
+        let network =
+            BmaNetwork::from_parts(String::new(), vec![v1.clone(), v2.clone()], Vec::new());
 
         let issues = v1.validate(&network).unwrap_err();
         assert_eq!(issues, vec![IdNotUnique { id: 0 }]);
@@ -637,10 +743,7 @@ mod tests {
     #[test]
     fn constant_with_regulators() {
         let variable = BmaVariable::new(0, "v1", (3, 3), None);
-        let mut network = network_for_variable(&variable);
-        network
-            .relationships
-            .push(BmaRelationship::new_activator(0, 2, 0));
+        let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 2, 0));
 
         let issues = variable.validate(&network).unwrap_err();
         assert_eq!(
@@ -674,10 +777,7 @@ mod tests {
     fn unknown_regulator() {
         let update = BmaUpdateFunction::try_from("var(2)").unwrap();
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
-        let mut network = network_for_variable(&variable);
-        network
-            .relationships
-            .push(BmaRelationship::new_activator(0, 2, 0));
+        let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 2, 0));
 
         let issues = variable.validate(&network).unwrap_err();
         assert_eq!(
@@ -713,10 +813,7 @@ mod tests {
     fn unused_relationship_syntactic() {
         let update = BmaUpdateFunction::try_from("1").unwrap();
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
-        let mut network = network_for_variable(&variable);
-        network
-            .relationships
-            .push(BmaRelationship::new_activator(0, 0, 0));
+        let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 0, 0));
 
         let issues = variable.validate(&network).unwrap_err();
         assert_eq!(
@@ -734,10 +831,7 @@ mod tests {
     fn unused_relationship_semantic() {
         let update = BmaUpdateFunction::try_from("var(0) - var(0)").unwrap();
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
-        let mut network = network_for_variable(&variable);
-        network
-            .relationships
-            .push(BmaRelationship::new_activator(0, 0, 0));
+        let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 0, 0));
 
         let issues = variable.validate(&network).unwrap_err();
         assert_eq!(
@@ -772,10 +866,7 @@ mod tests {
     fn inverted_monotonicity() {
         let update = BmaUpdateFunction::try_from("var(0)").unwrap();
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
-        let mut network = network_for_variable(&variable);
-        network
-            .relationships
-            .push(BmaRelationship::new_inhibitor(0, 0, 0));
+        let network = network_with_relationship(&variable, BmaRelationship::new_inhibitor(0, 0, 0));
 
         let issues = variable.validate(&network).unwrap_err();
         assert_eq!(
@@ -799,17 +890,15 @@ mod tests {
             BmaUpdateFunction::try_from("max(var(0), var(1)) - min(var(0), var(1))").unwrap();
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let variable_2 = BmaVariable::new(1, "v2", (0, 3), None);
-        let mut network = network_for_variable(&variable);
-        network.variables.push(variable_2);
-        network
-            .relationships
-            .push(BmaRelationship::new_inhibitor(0, 0, 0));
-        network
-            .relationships
-            .push(BmaRelationship::new_inhibitor(1, 1, 0));
-        network
-            .relationships
-            .push(BmaRelationship::new_activator(1, 1, 0));
+        let network = BmaNetwork::from_parts(
+            String::new(),
+            vec![variable.clone(), variable_2.clone()],
+            vec![
+                BmaRelationship::new_inhibitor(0, 0, 0),
+                BmaRelationship::new_inhibitor(1, 1, 0),
+                BmaRelationship::new_activator(1, 1, 0),
+            ],
+        );
 
         let issues = variable.validate(&network).unwrap_err();
         assert_eq!(

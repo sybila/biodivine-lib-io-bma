@@ -40,35 +40,35 @@ impl From<JsonLayoutVariable> for BmaLayoutVariable {
             _ => None,
         };
 
-        BmaLayoutVariable {
-            id: value.id.into(),
-            container_id: value.container_id.map(std::convert::Into::into),
-            r#type: value.r#type,
-            name: value.name.clone(),
-            description: value.description.clone(),
-            position: (value.position_x.0, value.position_y.0),
-            angle: value.angle.0,
+        BmaLayoutVariable::from_parts(
+            value.id.into(),
+            value.container_id.map(std::convert::Into::into),
+            value.r#type,
+            value.name.clone(),
+            value.description.clone(),
+            (value.position_x.0, value.position_y.0),
+            value.angle.0,
             cell,
-        }
+        )
     }
 }
 
 impl From<BmaLayoutVariable> for JsonLayoutVariable {
     fn from(value: BmaLayoutVariable) -> Self {
-        let (cell_x, cell_y) = match value.cell {
+        let (cell_x, cell_y) = match value.cell() {
             Some(cell) => (Some(cell.0.into()), Some(cell.1.into())),
             None => (None, None),
         };
 
         JsonLayoutVariable {
-            id: value.id.into(),
-            name: value.name,
-            r#type: value.r#type,
-            position_x: JsonDecimal(value.position.0),
-            position_y: JsonDecimal(value.position.1),
-            angle: JsonDecimal(value.angle),
-            description: value.description.clone(),
-            container_id: value.container_id.map(std::convert::Into::into),
+            id: value.id().into(),
+            name: value.name().to_owned(),
+            r#type: value.variable_type().clone(),
+            position_x: JsonDecimal(value.position().0),
+            position_y: JsonDecimal(value.position().1),
+            angle: JsonDecimal(value.angle()),
+            description: value.description().to_owned(),
+            container_id: value.container_id().map(std::convert::Into::into),
             cell_x,
             cell_y,
         }

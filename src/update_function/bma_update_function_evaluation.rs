@@ -49,8 +49,13 @@ impl BmaNetwork {
             normalized_valuation.insert(*source_id, normalized_level);
         }
 
-        if let Some(function) = &target_var.formula {
-            let function = function.as_ref().map_err(|e| anyhow!(e.to_string()))?;
+        if let Some(formula) = target_var.formula() {
+            let function = match formula {
+                crate::model::bma_variable::Formula::Valid(function) => function,
+                crate::model::bma_variable::Formula::Invalid(error) => {
+                    return Err(anyhow!(error.to_string()));
+                }
+            };
             let raw_result = function.evaluate_raw(&normalized_valuation)?;
             Ok(target_var.normalize_output_level(raw_result))
         } else {
@@ -78,12 +83,12 @@ impl BmaNetwork {
             .find_variable(var_id)
             .ok_or_else(|| anyhow!("Target variable with id `{var_id}` not found"))?;
 
-        let function = match &target_var.formula {
+        let function = match target_var.formula() {
             None => self.build_default_update_function(var_id),
-            Some(function) => function
-                .as_ref()
-                .cloned()
-                .map_err(|e| anyhow!(e.to_string()))?,
+            Some(crate::model::bma_variable::Formula::Valid(function)) => function.clone(),
+            Some(crate::model::bma_variable::Formula::Invalid(error)) => {
+                return Err(anyhow!(error.to_string()));
+            }
         };
 
         // Regulators declared in the model, not what actually appears in function.
@@ -350,7 +355,7 @@ fn generate_input_valuations(variables: &[&BmaVariable]) -> Vec<BTreeMap<u32, u3
         let variable = &variables[0];
 
         for level in variable.min_level()..=variable.max_level() {
-            current.insert(variable.id, level);
+            current.insert(variable.id(), level);
             generate_input_valuations_rec(&variables[1..], current, results);
         }
     }
@@ -463,7 +468,7 @@ mod tests {
     fn test_build_fn_table_binary_and() {
         let model = and_model();
 
-        let result_table = model.network.build_function_table(1).unwrap();
+        let result_table = model.network().build_function_table(1).unwrap();
         let expected_table = prepare_truth_table(&[1, 2], &[0, 0, 0, 1]);
 
         assert_eq!(result_table, expected_table);
@@ -474,7 +479,7 @@ mod tests {
         let model = complex_model();
 
         let expected_table = prepare_truth_table(&[1, 2, 3], &[1, 0, 0, 0, 1, 1, 1, 1]);
-        let result_table = model.network.build_function_table(1).unwrap();
+        let result_table = model.network().build_function_table(1).unwrap();
 
         assert_eq!(result_table, expected_table);
     }

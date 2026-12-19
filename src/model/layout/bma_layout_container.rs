@@ -11,10 +11,10 @@ use thiserror::Error;
 ///
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BmaLayoutContainer {
-    pub id: u32,
-    pub name: String,
-    pub size: u32,
-    pub position: (Decimal, Decimal),
+    id: u32,
+    name: String,
+    size: u32,
+    position: (Decimal, Decimal),
 }
 
 impl Default for BmaLayoutContainer {
@@ -39,6 +39,56 @@ impl BmaLayoutContainer {
             ..Default::default()
         }
     }
+
+    /// The identifier of the container.
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// The name of the container.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The size of the container (its grid extent).
+    #[must_use]
+    pub fn size(&self) -> u32 {
+        self.size
+    }
+
+    /// The position of the container on the canvas.
+    #[must_use]
+    pub fn position(&self) -> (Decimal, Decimal) {
+        self.position
+    }
+
+    /// Sets the name of the container.
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        self.name = name.into();
+    }
+
+    /// Sets the size of the container.
+    pub fn set_size(&mut self, size: u32) {
+        self.size = size;
+    }
+
+    /// Sets the position of the container on the canvas.
+    pub fn set_position(&mut self, position: (Decimal, Decimal)) {
+        self.position = position;
+    }
+
+    /// Builds the container from its parts, for the file readers and the crate's own tests.
+    #[must_use]
+    pub fn from_parts(id: u32, name: String, size: u32, position: (Decimal, Decimal)) -> Self {
+        BmaLayoutContainer {
+            id,
+            name,
+            size,
+            position,
+        }
+    }
 }
 
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
@@ -53,7 +103,7 @@ impl ContextualValidation<BmaLayout> for BmaLayoutContainer {
 
     fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &BmaLayout, reporter: &mut R) {
         // Ensure that the container id is unique within the enclosing BmaLayout.
-        let Ok(is_unique) = is_unique_id(&context.containers, self, |x| x.id) else {
+        let Ok(is_unique) = is_unique_id(context.containers(), self, BmaLayoutContainer::id) else {
             // This is not a validation error; this violates the whole contract of the validation
             // mechanism and is therefore allowed to fail (instead of returning an error).
             panic!("Precondition violation: validated container is not part of the `BmaLayout`.")
@@ -70,10 +120,13 @@ mod tests {
     use crate::{BmaLayout, BmaLayoutContainer, BmaLayoutContainerError, ContextualValidation};
 
     fn make_layout_for_container(container: &BmaLayoutContainer) -> BmaLayout {
-        BmaLayout {
-            containers: vec![container.clone()],
-            ..Default::default()
-        }
+        BmaLayout::from_parts(
+            Vec::new(),
+            vec![container.clone()],
+            String::new(),
+            None,
+            None,
+        )
     }
 
     #[test]
@@ -97,7 +150,7 @@ mod tests {
     fn unique_id() {
         let container = BmaLayoutContainer::default();
         let mut layout = make_layout_for_container(&container);
-        layout.containers.push(container.clone());
+        layout.containers_mut().push(container.clone());
         let issues = container.validate(&layout).unwrap_err();
         assert_eq!(issues, vec![BmaLayoutContainerError::IdNotUnique { id: 0 }]);
     }
@@ -108,12 +161,9 @@ mod tests {
     // the test failing if the failure changes shape.
     #[should_panic(expected = "validated container is not part of the `BmaLayout`")]
     fn missing_container() {
-        let container = BmaLayoutContainer {
-            name: String::new(),
-            ..Default::default()
-        };
+        let container = BmaLayoutContainer::default();
         let mut layout = make_layout_for_container(&container);
-        layout.containers.clear();
+        layout.containers_mut().clear();
         container.validate(&layout).unwrap();
     }
 }

@@ -33,44 +33,111 @@ use thiserror::Error;
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct BmaModel {
     /// Main data with variables and relationships.
-    pub network: BmaNetwork,
+    network: BmaNetwork,
     /// Layout information (variable positions, containers, ...).
     /// Layout can be empty, but it is recommended to provide it.
-    pub layout: BmaLayout,
+    layout: BmaLayout,
     /// Stores additional metadata like `biocheck_version` that is sometimes present in the XML.
     /// Metadata is usually empty.
     ///
     /// The map is ordered (`BTreeMap`), so iteration and serialization of the metadata are
     /// deterministic: reading a model, writing it and reading it again gives the same bytes.
     #[serde(flatten)]
-    pub metadata: BTreeMap<String, String>,
+    metadata: BTreeMap<String, String>,
 }
 
 impl BmaModel {
+    /// The network of the model: its variables and relationships.
+    #[must_use]
+    pub fn network(&self) -> &BmaNetwork {
+        &self.network
+    }
+
+    /// The network of the model, mutably.
+    pub fn network_mut(&mut self) -> &mut BmaNetwork {
+        &mut self.network
+    }
+
+    /// Replaces the network of the model.
+    pub fn set_network(&mut self, network: BmaNetwork) {
+        self.network = network;
+    }
+
+    /// The layout of the model.
+    #[must_use]
+    pub fn layout(&self) -> &BmaLayout {
+        &self.layout
+    }
+
+    /// The layout of the model, mutably.
+    pub fn layout_mut(&mut self) -> &mut BmaLayout {
+        &mut self.layout
+    }
+
+    /// Replaces the layout of the model.
+    pub fn set_layout(&mut self, layout: BmaLayout) {
+        self.layout = layout;
+    }
+
+    /// The metadata of the model, in the order it was read (the map is ordered).
+    #[must_use]
+    pub fn metadata(&self) -> &BTreeMap<String, String> {
+        &self.metadata
+    }
+
+    /// The metadata of the model, mutably.
+    pub fn metadata_mut(&mut self) -> &mut BTreeMap<String, String> {
+        &mut self.metadata
+    }
+
+    /// Replaces the metadata of the model.
+    pub fn set_metadata(&mut self, metadata: BTreeMap<String, String>) {
+        self.metadata = metadata;
+    }
+
+    /// Builds the model from its parts, for the file readers and the crate's own tests.
+    #[must_use]
+    pub fn from_parts(
+        network: BmaNetwork,
+        layout: BmaLayout,
+        metadata: BTreeMap<String, String>,
+    ) -> Self {
+        BmaModel {
+            network,
+            layout,
+            metadata,
+        }
+    }
+
     /// Convert the `BmaModel` into a BMA compatible JSON string.
-    pub fn to_json_string(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string(&JsonBmaModel::from(self.clone()))
+    pub fn to_json_string(&self) -> Result<String, BmaFormatError> {
+        serde_json::to_string(&JsonBmaModel::from(self.clone())).map_err(BmaFormatError::from)
     }
 
     /// Same as [`BmaModel::to_json_string`], but using a human-readable JSON formatting.
-    pub fn to_json_string_pretty(&self) -> Result<String, serde_json::Error> {
+    pub fn to_json_string_pretty(&self) -> Result<String, BmaFormatError> {
         serde_json::to_string_pretty(&JsonBmaModel::from(self.clone()))
+            .map_err(BmaFormatError::from)
     }
 
     /// Create a new BMA model from a model string in the BMA JSON format.
-    pub fn from_json_string(json_str: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str::<JsonBmaModel>(json_str).map(BmaModel::from)
+    pub fn from_json_string(json_str: &str) -> Result<Self, BmaFormatError> {
+        serde_json::from_str::<JsonBmaModel>(json_str)
+            .map(BmaModel::from)
+            .map_err(BmaFormatError::from)
     }
 
     /// Create a new BMA model from a model string in XML format.
     /// Internally, we use `serde_xml_rs` serialization into an intermediate `XmlBmaModel` structure.
-    pub fn from_xml_string(xml_str: &str) -> Result<Self, serde_xml_rs::Error> {
-        serde_xml_rs::from_str::<XmlBmaModel>(xml_str).map(BmaModel::from)
+    pub fn from_xml_string(xml_str: &str) -> Result<Self, BmaFormatError> {
+        serde_xml_rs::from_str::<XmlBmaModel>(xml_str)
+            .map(BmaModel::from)
+            .map_err(BmaFormatError::from)
     }
 
     /// Convert the `BmaModel` into a BMA compatible XML string.
-    pub fn to_xml_string(&self) -> Result<String, serde_xml_rs::Error> {
-        serde_xml_rs::to_string(&XmlBmaModel::from(self.clone()))
+    pub fn to_xml_string(&self) -> Result<String, BmaFormatError> {
+        serde_xml_rs::to_string(&XmlBmaModel::from(self.clone())).map_err(BmaFormatError::from)
     }
 
     /// Create a new BMA model with a given network, layout, and metadata.
@@ -94,7 +161,7 @@ impl BmaModel {
     #[must_use]
     pub fn max_variable_level(&self) -> u32 {
         let mut max_level = 0;
-        self.network.variables.iter().for_each(|v| {
+        self.network().variables().iter().for_each(|v| {
             // just in case, lets check both `range_from` and `range_to`
             max_level = max(max_level, max(v.min_level(), v.max_level()));
         });
@@ -110,6 +177,29 @@ impl BmaModel {
     pub fn get_max_var_level(&self) -> u32 {
         self.max_variable_level()
     }
+}
+
+/// Why reading or writing one of the two file formats of this crate failed.
+///
+/// The formats are JSON and XML; the error says which one failed and carries the underlying
+/// error, whose own message says what is wrong and where.
+#[derive(Error, Debug)]
+#[non_exhaustive]
+pub enum BmaFormatError {
+    /// The JSON could not be read or written.
+    #[error("the JSON could not be read or written: {source}")]
+    Json {
+        /// The underlying JSON error.
+        #[from]
+        source: serde_json::Error,
+    },
+    /// The XML could not be read or written.
+    #[error("the XML could not be read or written: {source}")]
+    Xml {
+        /// The underlying XML error.
+        #[from]
+        source: serde_xml_rs::Error,
+    },
 }
 
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
@@ -168,35 +258,35 @@ mod tests {
 
     #[test]
     fn complex_error_example() {
-        let model = BmaModel {
-            network: BmaNetwork {
-                name: String::default(),
-                variables: vec![
+        let model = BmaModel::from_parts(
+            BmaNetwork::from_parts(
+                String::default(),
+                vec![
                     BmaVariable::new_boolean(2, "var_A", None),
                     BmaVariable::new(3, "var_A", (3, 2), None),
                 ],
-                relationships: vec![
+                vec![
                     BmaRelationship::new_activator(4, 2, 3),
                     BmaRelationship::new_inhibitor(5, 2, 3),
                     BmaRelationship::new_inhibitor(5, 3, 2),
                     BmaRelationship::new_inhibitor(6, 3, 4),
                 ],
-            },
-            layout: BmaLayout {
-                variables: vec![
+            ),
+            BmaLayout::from_parts(
+                vec![
                     BmaLayoutVariable::new(2, "var_A", Some(7)),
                     BmaLayoutVariable::new(3, "var_B", Some(4)),
                 ],
-                containers: vec![
+                vec![
                     BmaLayoutContainer::new(4, "comp1"),
                     BmaLayoutContainer::new(4, "comp2"),
                 ],
-                description: "Lorem ipsum".to_string(),
-                zoom_level: Some(Decimal::from(10) / Decimal::from(3)),
-                pan: None,
-            },
-            metadata: BTreeMap::default(),
-        };
+                "Lorem ipsum".to_string(),
+                Some(Decimal::from(10) / Decimal::from(3)),
+                None,
+            ),
+            BTreeMap::default(),
+        );
 
         let expected = vec![
             Network(Variable(UpdateFunctionRegulatorInvalid {
@@ -240,26 +330,22 @@ mod tests {
     fn get_regulators_returns_source_variable_ids() {
         let mut network = BmaNetwork::default();
         network
-            .variables
-            .push(BmaVariable::new_boolean(1, "var_A", None));
+            .add_variable(BmaVariable::new_boolean(1, "var_A", None))
+            .unwrap();
         network
-            .variables
-            .push(BmaVariable::new_boolean(2, "var_B", None));
+            .add_variable(BmaVariable::new_boolean(2, "var_B", None))
+            .unwrap();
         network
-            .variables
-            .push(BmaVariable::new_boolean(3, "var_C", None));
+            .add_variable(BmaVariable::new_boolean(3, "var_C", None))
+            .unwrap();
         // Suppose variable 1 inhibits variable 2, and variable 3 activates variable 2
         network
-            .relationships
-            .push(BmaRelationship::new_inhibitor(10, 1, 2));
+            .add_relationship(BmaRelationship::new_inhibitor(10, 1, 2))
+            .unwrap();
         network
-            .relationships
-            .push(BmaRelationship::new_activator(11, 3, 2));
-        let model = BmaModel {
-            network,
-            layout: BmaLayout::default(),
-            metadata: BTreeMap::default(),
-        };
+            .add_relationship(BmaRelationship::new_activator(11, 3, 2))
+            .unwrap();
+        let model = BmaModel::from_parts(network, BmaLayout::default(), BTreeMap::default());
 
         let regulators: HashSet<u32> = model.network.regulators(2, &Some(Activator)).collect();
         assert_eq!(regulators, HashSet::from_iter(vec![3]));
@@ -292,7 +378,7 @@ mod tests {
         };
 
         // Iteration is in sorted key order ...
-        let keys: Vec<&str> = model.metadata.keys().map(String::as_str).collect();
+        let keys: Vec<&str> = model.metadata().keys().map(String::as_str).collect();
         assert_eq!(keys, vec!["alpha", "biocheck_version", "middle", "zebra"]);
 
         // ... and the derived serialization writes the keys in that same order,

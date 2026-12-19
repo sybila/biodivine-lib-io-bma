@@ -315,7 +315,7 @@ fn compare_model(path: &str) -> Outcome {
 /// The comparison of an already-parsed model; the fixture test and the repository models go
 /// through exactly the same code.
 fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
-    let variables = &model.network.variables;
+    let variables = model.network().variables();
     let multi_valued = variables.iter().any(|variable| variable.max_level() > 1);
 
     let base = |bucket| Outcome {
@@ -402,10 +402,10 @@ fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
                 .unwrap_or_else(|| panic!("{path}: the conversion ran out of variables"));
             let name = network.get_variable_name(network_var).clone();
             assert!(
-                name.starts_with(&format!("v{}", variable.id))
+                name.starts_with(&format!("v{}", variable.id()))
                     && name.ends_with(&format!("_b{min}")),
                 "{path}: unexpected variable name {name} for the constant {}",
-                variable.id
+                variable.id()
             );
             // The library's constant function must be a constant, and no dynamics may read the
             // dummy — asserted below, when the shared BDD set turns every other function into a
@@ -416,17 +416,17 @@ fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
                 .unwrap_or_else(|| {
                     panic!(
                         "{path}: the constant {} has no update function",
-                        variable.id
+                        variable.id()
                     )
                 });
             assert!(
                 matches!(function, FnUpdate::Const(_)),
                 "{path}: the constant {} has the non-constant update function {function:?}",
-                variable.id
+                variable.id()
             );
-            constant_vars.insert(variable.id, network_var);
+            constant_vars.insert(variable.id(), network_var);
             var_infos.push(VarInfo {
-                var_id: variable.id,
+                var_id: variable.id(),
                 min,
                 max,
                 encoded_indices: vec![encoded_walk],
@@ -445,16 +445,16 @@ fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
                 .unwrap_or_else(|| panic!("{path}: the conversion ran out of variables"));
             let name = network.get_variable_name(network_var).clone();
             assert!(
-                name.starts_with(&format!("v{}", variable.id))
+                name.starts_with(&format!("v{}", variable.id()))
                     && name.ends_with(&format!("_b{level}")),
                 "{path}: unexpected variable name {name} for level {level} of {}",
-                variable.id
+                variable.id()
             );
             encoded_indices.push(encoded_walk);
             encoded_walk += 1;
             network_group.push(network_var);
             bit_infos.push(BitInfo {
-                var_id: variable.id,
+                var_id: variable.id(),
                 level,
                 network_var,
                 encoded_index: encoded_walk - 1,
@@ -462,7 +462,7 @@ fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
             });
         }
         var_infos.push(VarInfo {
-            var_id: variable.id,
+            var_id: variable.id(),
             min,
             max,
             encoded_indices,
@@ -596,11 +596,11 @@ fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
         // io-logical reading takes the regulators from the formula's references). Plus the
         // target itself: both encodings mask a bit with its neighbours.
         let variable = model
-            .network
+            .network()
             .find_variable(info.var_id)
             .expect("the variable comes from this network");
-        let mut regulators: HashSet<u32> = model.network.regulators(info.var_id, &None).collect();
-        if let Some(Ok(function)) = &variable.formula {
+        let mut regulators: HashSet<u32> = model.network().regulators(info.var_id, &None).collect();
+        if let Some(biodivine_lib_io_bma::Formula::Valid(function)) = variable.formula() {
             regulators.extend(function.collect_variables());
         }
         regulators.insert(info.var_id);
@@ -613,7 +613,7 @@ fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
             .iter()
             .map(|id| {
                 let regulator = model
-                    .network
+                    .network()
                     .find_variable(*id)
                     .unwrap_or_else(|| panic!("{path}: unknown regulator {id}"));
                 u128::from(regulator.max_level() - regulator.min_level()) + 1
@@ -648,13 +648,13 @@ fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
             // both encodings are derived from the level, never chosen directly.
             let mut levels: BTreeMap<u32, u32> = BTreeMap::new();
             for variable in variables {
-                levels.insert(variable.id, variable.min_level());
+                levels.insert(variable.id(), variable.min_level());
             }
             let mut remainder = index;
             for (position, id) in regulators.iter().enumerate() {
                 let digit = remainder % spans[position];
                 remainder /= spans[position];
-                let regulator = model.network.find_variable(*id).unwrap();
+                let regulator = model.network().find_variable(*id).unwrap();
                 levels.insert(*id, regulator.min_level() + u32::try_from(digit).unwrap());
             }
 

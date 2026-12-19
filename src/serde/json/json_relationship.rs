@@ -30,22 +30,22 @@ pub(crate) struct JsonRelationship {
 
 impl From<JsonRelationship> for BmaRelationship {
     fn from(value: JsonRelationship) -> Self {
-        BmaRelationship {
-            id: value.id.into(),
-            from_variable: value.from_variable.into(),
-            to_variable: value.to_variable.into(),
-            r#type: value.r#type,
-        }
+        BmaRelationship::from_parts(
+            value.id.into(),
+            value.from_variable.into(),
+            value.to_variable.into(),
+            value.r#type,
+        )
     }
 }
 
 impl From<BmaRelationship> for JsonRelationship {
     fn from(value: BmaRelationship) -> Self {
         JsonRelationship {
-            id: value.id.into(),
-            from_variable: value.from_variable.into(),
-            to_variable: value.to_variable.into(),
-            r#type: value.r#type,
+            id: value.id().into(),
+            from_variable: value.source().into(),
+            to_variable: value.target().into(),
+            r#type: value.relationship_type(),
         }
     }
 }

@@ -27,11 +27,11 @@ pub(crate) struct XmlLayout {
 impl From<BmaLayout> for XmlLayout {
     fn from(value: BmaLayout) -> Self {
         // As far as I can tell, `columns` and `rows` are no longer used...
-        let (pan_x, pan_y) = value.pan.unwrap_or_default();
+        let (pan_x, pan_y) = value.pan().unwrap_or_default();
         XmlLayout {
             columns: 1,
             rows: 1,
-            zoom_level: XmlDecimal(value.zoom_level.unwrap_or_default()),
+            zoom_level: XmlDecimal(value.zoom_level().unwrap_or_default()),
             pan_x: XmlDecimal(pan_x),
             pan_y: XmlDecimal(pan_y),
         }
@@ -53,12 +53,12 @@ impl From<&XmlBmaModel> for BmaLayout {
             (None, None)
         };
         let empty = XmlContainers::default();
-        BmaLayout {
-            variables: clone_into_vec(&value.variables.variable),
-            containers: clone_into_vec(&value.containers.as_ref().unwrap_or(&empty).container),
-            description: value.description.clone(),
+        BmaLayout::from_parts(
+            clone_into_vec(&value.variables.variable),
+            clone_into_vec(&value.containers.as_ref().unwrap_or(&empty).container),
+            value.description.clone(),
             zoom_level,
             pan,
-        }
+        )
     }
 }

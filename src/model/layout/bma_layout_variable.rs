@@ -21,14 +21,14 @@ use thiserror::Error;
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct BmaLayoutVariable {
-    pub id: u32,
-    pub container_id: Option<u32>,
-    pub r#type: VariableType,
-    pub name: String,
-    pub description: String,
-    pub position: (Decimal, Decimal),
-    pub angle: Decimal,
-    pub cell: Option<(u32, u32)>,
+    id: u32,
+    container_id: Option<u32>,
+    r#type: VariableType,
+    name: String,
+    description: String,
+    position: (Decimal, Decimal),
+    angle: Decimal,
+    cell: Option<(u32, u32)>,
 }
 
 impl BmaLayoutVariable {
@@ -43,6 +43,117 @@ impl BmaLayoutVariable {
             container_id,
             name: name.to_string(),
             ..Default::default()
+        }
+    }
+
+    /// The id of the [`crate::BmaVariable`] this layout entry describes.
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// The container this entry sits in, when it sits in one.
+    #[must_use]
+    pub fn container_id(&self) -> Option<u32> {
+        self.container_id
+    }
+
+    /// The type of the variable (`Default`, `Constant`, `MembraneReceptor`, …).
+    #[must_use]
+    pub fn variable_type(&self) -> &VariableType {
+        &self.r#type
+    }
+
+    /// The name of the variable, as the layout writes it.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The description of the variable, when the layout carries one.
+    #[must_use]
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// The position of the variable on the canvas.
+    #[must_use]
+    pub fn position(&self) -> (Decimal, Decimal) {
+        self.position
+    }
+
+    /// The rotation angle of the variable.
+    #[must_use]
+    pub fn angle(&self) -> Decimal {
+        self.angle
+    }
+
+    /// The grid cell the variable sits in, when the layout carries one.
+    #[must_use]
+    pub fn cell(&self) -> Option<(u32, u32)> {
+        self.cell
+    }
+
+    /// Sets the container of the entry.
+    pub fn set_container_id(&mut self, container_id: Option<u32>) {
+        self.container_id = container_id;
+    }
+
+    /// Sets the type of the variable.
+    pub fn set_variable_type(&mut self, r#type: VariableType) {
+        self.r#type = r#type;
+    }
+
+    /// Sets the name of the variable.
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        self.name = name.into();
+    }
+
+    /// Sets the description of the variable.
+    pub fn set_description(&mut self, description: impl Into<String>) {
+        self.description = description.into();
+    }
+
+    /// Sets the position of the variable on the canvas.
+    pub fn set_position(&mut self, position: (Decimal, Decimal)) {
+        self.position = position;
+    }
+
+    /// Sets the rotation angle of the variable.
+    pub fn set_angle(&mut self, angle: Decimal) {
+        self.angle = angle;
+    }
+
+    /// Sets the grid cell of the variable.
+    pub fn set_cell(&mut self, cell: Option<(u32, u32)>) {
+        self.cell = cell;
+    }
+
+    /// Builds the entry from its parts, for the file readers and the crate's own tests.
+    ///
+    /// Eight arguments because the layout entry holds eight pieces of data, each one a field
+    /// of the element in the file formats; a builder would only rename them.
+    #[allow(clippy::too_many_arguments)]
+    #[must_use]
+    pub fn from_parts(
+        id: u32,
+        container_id: Option<u32>,
+        r#type: VariableType,
+        name: String,
+        description: String,
+        position: (Decimal, Decimal),
+        angle: Decimal,
+        cell: Option<(u32, u32)>,
+    ) -> Self {
+        BmaLayoutVariable {
+            id,
+            container_id,
+            r#type,
+            name,
+            description,
+            position,
+            angle,
+            cell,
         }
     }
 }
@@ -121,7 +232,7 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
     type Error = BmaLayoutVariableError;
 
     fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &BmaModel, reporter: &mut R) {
-        if let Some(bma_var) = context.network.find_variable(self.id) {
+        if let Some(bma_var) = context.network().find_variable(self.id) {
             // Ensure that constant variables have the correct type.
             let is_const = self.r#type == VariableType::Constant;
             let bma_is_const = bma_var.has_constant_range();
@@ -131,7 +242,7 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
                     r#type: self.r#type.clone(),
                     message: format!(
                         "Variable declared as constant, but has range `{:?}`",
-                        bma_var.range
+                        bma_var.range()
                     ),
                 });
             }
@@ -141,7 +252,7 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
                     r#type: self.r#type.clone(),
                     message: format!(
                         "Variable has range {:?}, but is not declared as constant",
-                        bma_var.range
+                        bma_var.range()
                     ),
                 });
             }
@@ -151,7 +262,7 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
         }
 
         if let Some(container_id) = self.container_id
-            && context.layout.find_container(container_id).is_none()
+            && context.layout().find_container(container_id).is_none()
         {
             reporter.report(BmaLayoutVariableError::ContainerNotFound {
                 id: self.id,
@@ -160,7 +271,8 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
         }
 
         // Ensure the item has a unique ID.
-        let Ok(is_unique) = is_unique_id(&context.layout.variables, self, |x| x.id) else {
+        let Ok(is_unique) = is_unique_id(context.layout().variables(), self, BmaLayoutVariable::id)
+        else {
             // This is not a validation error; this violates the whole contract of the validation
             // mechanism and is therefore allowed to fail (instead of returning an error).
             panic!("Precondition violation: validated variable is not part of the `BmaLayout`.")
@@ -186,22 +298,12 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn make_model_for_variable(l_var: &BmaLayoutVariable) -> BmaModel {
-        let n_var = BmaVariable {
-            id: l_var.id,
-            name: l_var.name.clone(),
-            ..Default::default()
-        };
+        let n_var = BmaVariable::new(l_var.id(), l_var.name(), (0, 1), None);
         let network = BmaNetwork::new(vec![n_var], vec![]);
-        let layout = BmaLayout {
-            variables: vec![l_var.clone()],
-            ..Default::default()
-        };
+        let layout =
+            BmaLayout::from_parts(vec![l_var.clone()], Vec::new(), String::new(), None, None);
 
-        BmaModel {
-            network,
-            layout,
-            metadata: BTreeMap::default(),
-        }
+        BmaModel::from_parts(network, layout, BTreeMap::default())
     }
 
     #[test]
@@ -213,20 +315,14 @@ mod tests {
 
     #[test]
     fn blank_name() {
-        let l_var = BmaLayoutVariable {
-            name: String::default(),
-            ..Default::default()
-        };
+        let l_var = BmaLayoutVariable::default();
         let model = make_model_for_variable(&l_var);
         assert!(l_var.validate(&model).is_ok());
     }
 
     #[test]
     fn blank_description() {
-        let l_var = BmaLayoutVariable {
-            description: String::default(),
-            ..Default::default()
-        };
+        let l_var = BmaLayoutVariable::default();
         let model = make_model_for_variable(&l_var);
         assert!(l_var.validate(&model).is_ok());
     }
@@ -237,25 +333,19 @@ mod tests {
     // the test failing if the failure changes shape.
     #[should_panic(expected = "validated variable is not part of the `BmaLayout`")]
     fn undefined_variable() {
-        let mut l_var = BmaLayoutVariable {
-            id: 5,
-            ..Default::default()
-        };
+        let l_var = BmaLayoutVariable::new(5, "", None);
         let model = make_model_for_variable(&l_var);
-        l_var.id = 3;
         // Here, validation should actually panic, because we are validating a variable
-        // which does not belong to the model.
-        let _ = l_var.validate(&model);
+        // which does not belong to the model (the model holds the entry with id 5).
+        let other = BmaLayoutVariable::new(3, "", None);
+        let _ = other.validate(&model);
     }
 
     #[test]
     fn unknown_variable() {
-        let l_var = BmaLayoutVariable {
-            id: 5,
-            ..Default::default()
-        };
+        let l_var = BmaLayoutVariable::new(5, "", None);
         let mut model = make_model_for_variable(&l_var);
-        model.network.variables.clear();
+        model.network_mut().variables_mut().clear();
         let issues = l_var.validate(&model).unwrap_err();
         assert_eq!(
             issues,
@@ -265,10 +355,7 @@ mod tests {
 
     #[test]
     fn unknown_container() {
-        let l_var = BmaLayoutVariable {
-            container_id: Some(5),
-            ..Default::default()
-        };
+        let l_var = BmaLayoutVariable::new(0, "", Some(5));
         let model = make_model_for_variable(&l_var);
         let issues = l_var.validate(&model).unwrap_err();
         assert_eq!(
@@ -282,25 +369,21 @@ mod tests {
 
     #[test]
     fn unique_id() {
-        let l_var = BmaLayoutVariable {
-            id: 5,
-            ..Default::default()
-        };
+        let l_var = BmaLayoutVariable::new(5, "", None);
         let mut model = make_model_for_variable(&l_var);
-        model.layout.variables.push(l_var.clone());
+        model.layout_mut().variables_mut().push(l_var.clone());
         let issues = l_var.validate(&model).unwrap_err();
         assert_eq!(issues, vec![BmaLayoutVariableError::IdNotUnique { id: 5 }]);
     }
 
     #[test]
     fn non_constant_variable_declaration() {
-        let l_var = BmaLayoutVariable {
-            id: 5,
-            r#type: VariableType::Constant,
-            ..Default::default()
-        };
+        let mut l_var = BmaLayoutVariable::new(5, "", None);
+        l_var.set_variable_type(VariableType::Constant);
         let mut model = make_model_for_variable(&l_var);
-        model.network.variables[0].range = (0, 4);
+        model.network_mut().variables_mut()[0]
+            .set_range((0, 4))
+            .unwrap();
         let issues = l_var.validate(&model).unwrap_err();
         assert_eq!(
             issues,
@@ -314,13 +397,12 @@ mod tests {
 
     #[test]
     fn constant_variable_non_declaration() {
-        let l_var = BmaLayoutVariable {
-            id: 5,
-            r#type: VariableType::MembraneReceptor,
-            ..Default::default()
-        };
+        let mut l_var = BmaLayoutVariable::new(5, "", None);
+        l_var.set_variable_type(VariableType::MembraneReceptor);
         let mut model = make_model_for_variable(&l_var);
-        model.network.variables[0].range = (4, 4);
+        model.network_mut().variables_mut()[0]
+            .set_range((4, 4))
+            .unwrap();
         let issues = l_var.validate(&model).unwrap_err();
         assert_eq!(
             issues,

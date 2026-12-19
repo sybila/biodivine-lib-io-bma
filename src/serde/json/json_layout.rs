@@ -20,22 +20,22 @@ pub(crate) struct JsonLayout {
 
 impl From<JsonLayout> for BmaLayout {
     fn from(value: JsonLayout) -> Self {
-        BmaLayout {
-            variables: clone_into_vec(&value.variables),
-            containers: clone_into_vec(&value.containers),
-            description: value.description,
-            zoom_level: None,
-            pan: None,
-        }
+        BmaLayout::from_parts(
+            clone_into_vec(&value.variables),
+            clone_into_vec(&value.containers),
+            value.description,
+            None,
+            None,
+        )
     }
 }
 
 impl From<BmaLayout> for JsonLayout {
     fn from(value: BmaLayout) -> Self {
         JsonLayout {
-            variables: clone_into_vec(&value.variables),
-            containers: clone_into_vec(&value.containers),
-            description: value.description,
+            variables: clone_into_vec(value.variables()),
+            containers: clone_into_vec(value.containers()),
+            description: value.description().to_owned(),
         }
     }
 }

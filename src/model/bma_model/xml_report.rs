@@ -83,28 +83,28 @@ impl BmaModel {
     #[must_use]
     pub fn xml_expressiveness_issues(&self) -> Vec<XmlExpressivenessIssue> {
         let mut issues = Vec::new();
-        for layout_variable in &self.layout.variables {
-            if !layout_variable.description.is_empty() {
+        for layout_variable in self.layout().variables() {
+            if !layout_variable.description().is_empty() {
                 issues.push(XmlExpressivenessIssue::LayoutVariableDescription {
-                    variable_id: layout_variable.id,
-                    description: layout_variable.description.clone(),
+                    variable_id: layout_variable.id(),
+                    description: layout_variable.description().to_owned(),
                 });
             }
             if let Some(network_variable) = self
-                .network
-                .variables
+                .network()
+                .variables()
                 .iter()
-                .find(|v| v.id == layout_variable.id)
-                && network_variable.name != layout_variable.name
+                .find(|v| v.id() == layout_variable.id())
+                && network_variable.name() != layout_variable.name()
             {
                 issues.push(XmlExpressivenessIssue::LayoutVariableNameDiffers {
-                    variable_id: layout_variable.id,
-                    kept_name: network_variable.name.clone(),
-                    dropped_name: layout_variable.name.clone(),
+                    variable_id: layout_variable.id(),
+                    kept_name: network_variable.name().to_owned(),
+                    dropped_name: layout_variable.name().to_owned(),
                 });
             }
         }
-        for key in self.metadata.keys() {
+        for key in self.metadata().keys() {
             if !matches!(
                 key.as_str(),
                 "biocheck_version" | "created_date" | "modified_date"
@@ -124,18 +124,18 @@ mod tests {
 
     #[test]
     fn b5_issues_are_reported_for_every_kind_of_loss() {
-        let mut model = BmaModel {
-            network: simple_network(),
-            layout: simple_layout(),
-            metadata: BTreeMap::default(),
-        };
+        let mut model =
+            BmaModel::from_parts(simple_network(), simple_layout(), BTreeMap::default());
         // `simple_network`/`simple_layout` pair variables 0 and 3; give variable 0 a
         // layout description and a layout name that differs from its network name.
-        model.layout.variables[0].description = "a description".to_string();
-        model.layout.variables[0].name = "other_name".to_string();
-        model.metadata.insert("extra".to_string(), "1".to_string());
+        let entry = model.layout_mut().variable_mut(0).expect("the entry");
+        entry.set_description("a description");
+        entry.set_name("other_name");
         model
-            .metadata
+            .metadata_mut()
+            .insert("extra".to_string(), "1".to_string());
+        model
+            .metadata_mut()
             .insert("created_date".to_string(), "2020".to_string());
 
         let issues = model.xml_expressiveness_issues();
@@ -169,11 +169,8 @@ mod tests {
 
     #[test]
     fn b5_clean_model_reports_nothing() {
-        let model = BmaModel {
-            network: simple_network(),
-            layout: BmaLayout::default(),
-            metadata: BTreeMap::default(),
-        };
+        let model =
+            BmaModel::from_parts(simple_network(), BmaLayout::default(), BTreeMap::default());
         assert_eq!(
             model.xml_expressiveness_issues(),
             Vec::<XmlExpressivenessIssue>::new()

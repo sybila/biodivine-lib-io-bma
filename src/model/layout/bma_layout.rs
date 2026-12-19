@@ -14,24 +14,189 @@ use thiserror::Error;
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct BmaLayout {
-    pub variables: Vec<BmaLayoutVariable>,
-    pub containers: Vec<BmaLayoutContainer>,
-    pub description: String,
-    pub zoom_level: Option<Decimal>,
-    pub pan: Option<(Decimal, Decimal)>,
+    variables: Vec<BmaLayoutVariable>,
+    containers: Vec<BmaLayoutContainer>,
+    description: String,
+    zoom_level: Option<Decimal>,
+    pan: Option<(Decimal, Decimal)>,
 }
 
 impl BmaLayout {
     /// Find an instance of [`BmaLayoutVariable`] stored in this layout, if it exists.
     #[must_use]
     pub fn find_variable(&self, id: u32) -> Option<&BmaLayoutVariable> {
-        self.variables.iter().find(|v| v.id == id)
+        self.variables.iter().find(|v| v.id() == id)
     }
 
     /// Find an instance of [`BmaLayoutContainer`] stored in this layout, if it exists.
     #[must_use]
     pub fn find_container(&self, id: u32) -> Option<&BmaLayoutContainer> {
-        self.containers.iter().find(|v| v.id == id)
+        self.containers.iter().find(|v| v.id() == id)
+    }
+
+    /// The layout entries of the variables, in the order the file declares them.
+    #[must_use]
+    pub fn variables(&self) -> &[BmaLayoutVariable] {
+        &self.variables
+    }
+
+    /// The containers of the layout, in the order the file declares them.
+    #[must_use]
+    pub fn containers(&self) -> &[BmaLayoutContainer] {
+        &self.containers
+    }
+
+    /// The description of the layout.
+    #[must_use]
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// The zoom level of the canvas, when the file carries one.
+    #[must_use]
+    pub fn zoom_level(&self) -> Option<Decimal> {
+        self.zoom_level
+    }
+
+    /// The pan of the canvas, when the file carries one.
+    #[must_use]
+    pub fn pan(&self) -> Option<(Decimal, Decimal)> {
+        self.pan
+    }
+
+    /// Sets the description of the layout.
+    pub fn set_description(&mut self, description: impl Into<String>) {
+        self.description = description.into();
+    }
+
+    /// Sets the zoom level of the canvas.
+    pub fn set_zoom_level(&mut self, zoom_level: Option<Decimal>) {
+        self.zoom_level = zoom_level;
+    }
+
+    /// Sets the pan of the canvas.
+    pub fn set_pan(&mut self, pan: Option<(Decimal, Decimal)>) {
+        self.pan = pan;
+    }
+
+    /// The variable entry with this id, mutably.
+    ///
+    /// This is the edit side of [`BmaLayout::find_variable`]: the entry changes in place,
+    /// through the `set_*` methods of [`BmaLayoutVariable`].
+    pub fn variable_mut(&mut self, id: u32) -> Option<&mut BmaLayoutVariable> {
+        self.variables.iter_mut().find(|v| v.id() == id)
+    }
+
+    /// The container with this id, mutably.
+    ///
+    /// This is the edit side of [`BmaLayout::find_container`].
+    pub fn container_mut(&mut self, id: u32) -> Option<&mut BmaLayoutContainer> {
+        self.containers.iter_mut().find(|v| v.id() == id)
+    }
+
+    /// The variable entries of the layout, mutably.
+    ///
+    /// The raw edit side of the layout: entries can be added, removed and reordered. The
+    /// invariants (unique ids, ids of variables the model holds) are what [`Validation`]
+    /// checks; an edit that breaks one is reported there, not silently accepted.
+    pub fn variables_mut(&mut self) -> &mut Vec<BmaLayoutVariable> {
+        &mut self.variables
+    }
+
+    /// The containers of the layout, mutably.
+    ///
+    /// The raw edit side of the layout; see [`BmaLayout::variables_mut`].
+    pub fn containers_mut(&mut self) -> &mut Vec<BmaLayoutContainer> {
+        &mut self.containers
+    }
+
+    /// Adds a variable entry to the layout.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BmaLayoutError::Variable`] wrapping
+    /// [`BmaLayoutVariableError::IdNotUnique`] when the layout already holds an entry with
+    /// the same id.
+    pub fn add_variable(&mut self, variable: BmaLayoutVariable) -> Result<(), BmaLayoutError> {
+        if self
+            .variables
+            .iter()
+            .any(|existing| existing.id() == variable.id())
+        {
+            return Err(BmaLayoutError::Variable(
+                BmaLayoutVariableError::IdNotUnique { id: variable.id() },
+            ));
+        }
+        self.variables.push(variable);
+        Ok(())
+    }
+
+    /// Removes and returns the variable entry with this id.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BmaLayoutError::UnknownVariable`] when the layout holds no entry with the id.
+    pub fn remove_variable(&mut self, id: u32) -> Result<BmaLayoutVariable, BmaLayoutError> {
+        let position = self
+            .variables
+            .iter()
+            .position(|existing| existing.id() == id)
+            .ok_or(BmaLayoutError::UnknownVariable { id })?;
+        Ok(self.variables.remove(position))
+    }
+
+    /// Adds a container to the layout.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BmaLayoutError::Container`] wrapping
+    /// [`BmaLayoutContainerError::IdNotUnique`] when the layout already holds a container with
+    /// the same id.
+    pub fn add_container(&mut self, container: BmaLayoutContainer) -> Result<(), BmaLayoutError> {
+        if self
+            .containers
+            .iter()
+            .any(|existing| existing.id() == container.id())
+        {
+            return Err(BmaLayoutError::Container(
+                BmaLayoutContainerError::IdNotUnique { id: container.id() },
+            ));
+        }
+        self.containers.push(container);
+        Ok(())
+    }
+
+    /// Removes and returns the container with this id.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BmaLayoutError::UnknownContainer`] when the layout holds no container with
+    /// the id.
+    pub fn remove_container(&mut self, id: u32) -> Result<BmaLayoutContainer, BmaLayoutError> {
+        let position = self
+            .containers
+            .iter()
+            .position(|existing| existing.id() == id)
+            .ok_or(BmaLayoutError::UnknownContainer { id })?;
+        Ok(self.containers.remove(position))
+    }
+
+    /// Builds the layout from its parts, for the file readers and the crate's own tests.
+    #[must_use]
+    pub fn from_parts(
+        variables: Vec<BmaLayoutVariable>,
+        containers: Vec<BmaLayoutContainer>,
+        description: String,
+        zoom_level: Option<Decimal>,
+        pan: Option<(Decimal, Decimal)>,
+    ) -> Self {
+        BmaLayout {
+            variables,
+            containers,
+            description,
+            zoom_level,
+            pan,
+        }
     }
 }
 
@@ -43,6 +208,18 @@ pub enum BmaLayoutError {
     Variable(#[from] BmaLayoutVariableError),
     #[error(transparent)]
     Container(#[from] BmaLayoutContainerError),
+    /// The layout holds no variable entry with this id.
+    #[error("the layout holds no variable entry with the id `{id}`")]
+    UnknownVariable {
+        /// The id that was named.
+        id: u32,
+    },
+    /// The layout holds no container with this id.
+    #[error("the layout holds no container with the id `{id}`")]
+    UnknownContainer {
+        /// The id that was named.
+        id: u32,
+    },
 }
 
 impl ContextualValidation<BmaModel> for BmaLayout {
@@ -68,11 +245,8 @@ mod tests {
     #[test]
     fn default_layout_is_valid() {
         let layout = BmaLayout::default();
-        let model = BmaModel {
-            network: BmaNetwork::default(),
-            layout: layout.clone(),
-            metadata: BTreeMap::default(),
-        };
+        let model =
+            BmaModel::from_parts(BmaNetwork::default(), layout.clone(), BTreeMap::default());
         assert!(layout.validate(&model).is_ok());
     }
 
@@ -80,25 +254,14 @@ mod tests {
     fn simple_layout_is_valid() {
         let network = simple_network();
         let layout = simple_layout();
-        let model = BmaModel {
-            network,
-            layout: layout.clone(),
-            metadata: BTreeMap::default(),
-        };
+        let model = BmaModel::from_parts(network, layout.clone(), BTreeMap::default());
         assert!(layout.validate(&model).is_ok());
     }
 
     #[test]
     fn description_empty() {
-        let layout = BmaLayout {
-            description: String::default(),
-            ..BmaLayout::default()
-        };
-        let model = BmaModel {
-            network: simple_network(),
-            layout: layout.clone(),
-            metadata: BTreeMap::default(),
-        };
+        let layout = BmaLayout::default();
+        let model = BmaModel::from_parts(simple_network(), layout.clone(), BTreeMap::default());
         assert!(layout.validate(&model).is_ok());
     }
 }

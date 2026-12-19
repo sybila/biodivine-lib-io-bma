@@ -23,22 +23,22 @@ pub(crate) struct JsonLayoutContainer {
 impl From<BmaLayoutContainer> for JsonLayoutContainer {
     fn from(value: BmaLayoutContainer) -> Self {
         JsonLayoutContainer {
-            id: value.id.into(),
-            name: value.name.clone(),
-            size: value.size.into(),
-            position_x: JsonDecimal(value.position.0),
-            position_y: JsonDecimal(value.position.1),
+            id: value.id().into(),
+            name: value.name().to_owned(),
+            size: value.size().into(),
+            position_x: JsonDecimal(value.position().0),
+            position_y: JsonDecimal(value.position().1),
         }
     }
 }
 
 impl From<JsonLayoutContainer> for BmaLayoutContainer {
     fn from(value: JsonLayoutContainer) -> Self {
-        BmaLayoutContainer {
-            id: value.id.into(),
-            name: value.name.clone(),
-            size: value.size.into(),
-            position: (value.position_x.0, value.position_y.0),
-        }
+        BmaLayoutContainer::from_parts(
+            value.id.into(),
+            value.name.clone(),
+            value.size.into(),
+            (value.position_x.0, value.position_y.0),
+        )
     }
 }

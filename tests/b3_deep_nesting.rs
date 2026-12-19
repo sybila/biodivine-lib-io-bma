@@ -55,11 +55,10 @@ fn b3_model_with_deep_formula_is_read_as_an_invalid_expression() {
     );
     let model =
         BmaModel::from_json_string(&json).expect("the model reads; only the formula is invalid");
-    let var = &model.network.variables[0];
+    let var = &model.network().variables()[0];
     let invalid = var
-        .formula
-        .as_ref()
-        .and_then(|result| result.as_ref().err())
+        .formula()
+        .and_then(|formula| formula.as_invalid())
         .expect("the deep formula must be recorded as an invalid expression");
-    assert!(invalid.message.contains("nest"));
+    assert!(invalid.message().contains("nest"));
 }

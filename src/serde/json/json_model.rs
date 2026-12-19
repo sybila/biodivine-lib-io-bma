@@ -42,8 +42,8 @@ impl JsonBmaModel {
 impl From<BmaModel> for JsonBmaModel {
     fn from(value: BmaModel) -> Self {
         JsonBmaModel {
-            network: value.network.into(),
-            layout: Some(value.layout.into()),
+            network: value.network().clone().into(),
+            layout: Some(value.layout().clone().into()),
         }
     }
 }

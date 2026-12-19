@@ -23,22 +23,22 @@ pub(crate) struct XmlContainer {
 impl From<BmaLayoutContainer> for XmlContainer {
     fn from(value: BmaLayoutContainer) -> Self {
         XmlContainer {
-            id: value.id,
-            name: value.name.clone(),
-            position_x: XmlDecimal(value.position.0),
-            position_y: XmlDecimal(value.position.1),
-            size: value.size,
+            id: value.id(),
+            name: value.name().to_owned(),
+            position_x: XmlDecimal(value.position().0),
+            position_y: XmlDecimal(value.position().1),
+            size: value.size(),
         }
     }
 }
 
 impl From<XmlContainer> for BmaLayoutContainer {
     fn from(value: XmlContainer) -> Self {
-        BmaLayoutContainer {
-            id: value.id,
-            name: value.name.clone(),
-            size: value.size,
-            position: (value.position_x.0, value.position_y.0),
-        }
+        BmaLayoutContainer::from_parts(
+            value.id,
+            value.name.clone(),
+            value.size,
+            (value.position_x.0, value.position_y.0),
+        )
     }
 }

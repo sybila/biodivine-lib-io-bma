@@ -50,13 +50,8 @@ fn without_reported_losses(mut model: BmaModel) -> BmaModel {
     for issue in model.xml_expressiveness_issues() {
         match issue {
             XmlExpressivenessIssue::LayoutVariableDescription { variable_id, .. } => {
-                if let Some(lv) = model
-                    .layout
-                    .variables
-                    .iter_mut()
-                    .find(|v| v.id == variable_id)
-                {
-                    lv.description = String::new();
+                if let Some(lv) = model.layout_mut().variable_mut(variable_id) {
+                    lv.set_description(String::new());
                 }
             }
             XmlExpressivenessIssue::LayoutVariableNameDiffers {
@@ -64,17 +59,12 @@ fn without_reported_losses(mut model: BmaModel) -> BmaModel {
                 kept_name,
                 ..
             } => {
-                if let Some(lv) = model
-                    .layout
-                    .variables
-                    .iter_mut()
-                    .find(|v| v.id == variable_id)
-                {
-                    lv.name = kept_name;
+                if let Some(lv) = model.layout_mut().variable_mut(variable_id) {
+                    lv.set_name(kept_name);
                 }
             }
             XmlExpressivenessIssue::MetadataKey { key } => {
-                model.metadata.remove(&key);
+                model.metadata_mut().remove(&key);
             }
             // The enum is `#[non_exhaustive]`; a future variant cannot occur here
             // because the round trip below is asserted equal for the current ones.
@@ -141,13 +131,13 @@ fn b5_zoom_pan_and_layout_survive_when_present() {
     // findings.md; real BMA models always describe their layout). Use the
     // realistic shape here.
     layout
-        .variables
+        .variables_mut()
         .push(biodivine_lib_io_bma::BmaLayoutVariable::new(1, "a", None));
-    layout.zoom_level = Some(Decimal::from_str("44.76").unwrap());
-    layout.pan = Some((
+    layout.set_zoom_level(Some(Decimal::from_str("44.76").unwrap()));
+    layout.set_pan(Some((
         Decimal::from_str("-3.5").unwrap(),
         Decimal::from_str("428").unwrap(),
-    ));
+    )));
     let model = BmaModel::new(network, layout, Default::default());
 
     let xml = model.to_xml_string().unwrap();
@@ -164,13 +154,13 @@ fn b5_unexpressible_parts_are_reported_and_are_the_only_ones_lost() {
     let network = BmaNetwork::new(vec![BmaVariable::new_boolean(1, "a", None)], Vec::new());
     let mut layout = BmaLayout::default();
     layout
-        .variables
+        .variables_mut()
         .push(biodivine_lib_io_bma::BmaLayoutVariable::new(
             1,
             "the layout name",
             None,
         ));
-    layout.variables[0].description = "a description XML cannot hold".to_string();
+    layout.variables_mut()[0].set_description("a description XML cannot hold");
     let mut metadata = std::collections::BTreeMap::new();
     metadata.insert("x-custom".to_string(), "1".to_string());
     metadata.insert("biocheck_version".to_string(), "3".to_string());
@@ -199,10 +189,10 @@ fn b5_unexpressible_parts_are_reported_and_are_the_only_ones_lost() {
     let back = BmaModel::from_xml_string(&xml).unwrap();
     // The three known metadata keys survive; the custom one does not.
     assert_eq!(
-        back.metadata.get("biocheck_version").map(String::as_str),
+        back.metadata().get("biocheck_version").map(String::as_str),
         Some("3")
     );
-    assert!(!back.metadata.contains_key("x-custom"));
+    assert!(!back.metadata().contains_key("x-custom"));
     // And nothing else changed.
     assert_eq!(without_reported_losses(model), back);
 }

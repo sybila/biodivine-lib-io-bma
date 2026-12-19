@@ -65,11 +65,11 @@ impl SymbolicVariable {
         if var.has_constant_range() {
             assert_eq!(bdd_vars.len(), 1);
         } else {
-            assert_eq!((var.range.1 - var.range.0) as usize, bdd_vars.len());
+            assert_eq!((var.max_level() - var.min_level()) as usize, bdd_vars.len());
         }
         SymbolicVariable {
-            id: var.id,
-            range: var.range,
+            id: var.id(),
+            range: var.range(),
             bdd_vars,
         }
     }
@@ -288,7 +288,7 @@ impl TryFrom<&BmaModel> for SymbolicContext {
 
         let mut builder = BddVariableSetBuilder::new();
         let mut variables = Vec::new();
-        for var in &model.network.variables {
+        for var in model.network().variables() {
             let (min, max) = (var.min_level(), var.max_level());
             if min == max {
                 // This is a constant. Constants are turned into Boolean "inputs" with a
@@ -315,7 +315,7 @@ impl TryFrom<&BmaModel> for SymbolicContext {
 
         let mut variable_and_function = Vec::new();
         for var in &variables {
-            let table = model.network.build_function_table(var.id)?;
+            let table = model.network().build_function_table(var.id)?;
 
             let symbolic_update = if var.is_constant() {
                 // For constant variables, we don't build the update function normally.
@@ -592,7 +592,7 @@ mod tests {
 
                 // We can easily test the variable count.
                 let mut expected_var_count = 0;
-                for var in &model.network.variables {
+                for var in model.network().variables() {
                     expected_var_count += max(1, var.max_level() - var.min_level());
                 }
                 assert_eq!(network.num_vars(), expected_var_count as usize);

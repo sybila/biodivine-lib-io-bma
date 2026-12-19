@@ -61,56 +61,47 @@ impl TryFrom<&BooleanNetwork> for BmaModel {
             let bma_id = u32::try_from(var_id.to_index())
                 .expect("Invariant violation: Variable id must fit into 32 bits.");
 
-            variables.push(BmaVariable {
-                id: bma_id,
-                name: network.get_variable_name(var_id).clone(),
-                range: (0, 1),
-                formula: Some(Ok(update_function)),
-            });
+            variables.push(BmaVariable::new(
+                bma_id,
+                network.get_variable_name(var_id),
+                (0, 1),
+                Some(update_function),
+            ));
         }
 
         let mut relationships = Vec::new();
-        let mut reg_id = 0;
-        for regulation in network.as_graph().regulations() {
+        for (reg_id, regulation) in network.as_graph().regulations().enumerate() {
             let regulator_id = u32::try_from(regulation.regulator.to_index())
                 .expect("Invariant violation: Variable id must fit into 32 bits.");
             let target_id = u32::try_from(regulation.target.to_index())
                 .expect("Invariant violation: Variable id must fit into 32 bits.");
 
-            let mut relationship = BmaRelationship {
-                id: 0,
-                from_variable: regulator_id,
-                to_variable: target_id,
-                r#type: RelationshipType::default(),
-            };
-
             // If the regulation is non-monotonic. We translate this as having just activation.
             // This is not perfect but has a lower chance of completely breaking BMA.
-            let add_inhibition = regulation.monotonicity == Some(Inhibition);
-            if add_inhibition {
-                relationship.id = reg_id;
-                relationship.r#type = RelationshipType::Inhibitor;
-                relationships.push(relationship.clone());
-                reg_id += 1;
+            let relationship_type = if regulation.monotonicity == Some(Inhibition) {
+                RelationshipType::Inhibitor
             } else {
-                relationship.id = reg_id;
-                relationship.r#type = RelationshipType::Activator;
-                relationships.push(relationship.clone());
-                reg_id += 1;
-            }
+                RelationshipType::Activator
+            };
+            relationships.push(BmaRelationship::from_parts(
+                u32::try_from(reg_id).expect("the regulation count fits a u32"),
+                regulator_id,
+                target_id,
+                relationship_type,
+            ));
         }
 
         // Sort relationships deterministically by (source, target) to ensure
         // consistent output regardless of input order. This aids reproducibility
         // in tests and serialization/deserialization cycles.
-        relationships.sort_by_key(|rel| (rel.from_variable, rel.to_variable));
+        relationships.sort_by_key(|rel| (rel.source(), rel.target()));
 
         // each variable gets default layout settings
         let default_container = BmaLayoutContainer::new(u32::default(), "Default");
 
         let mut layout_vars = variables
             .iter()
-            .map(|v| BmaLayoutVariable::new(v.id, v.name.as_str(), Some(default_container.id)))
+            .map(|v| BmaLayoutVariable::new(v.id(), v.name(), Some(default_container.id())))
             .collect::<Vec<_>>();
 
         // Models will not import into BMA unless they have non-zero layout positions.
@@ -119,22 +110,18 @@ impl TryFrom<&BooleanNetwork> for BmaModel {
         for (i, var) in layout_vars.iter_mut().enumerate() {
             let x = i / side;
             let y = i % side;
-            var.position = (Decimal::from(75 * (x + 1)), Decimal::from(75 * (y + 1)));
+            var.set_position((Decimal::from(75 * (x + 1)), Decimal::from(75 * (y + 1))));
         }
 
-        let model = BmaNetwork {
-            name: String::default(),
-            variables,
-            relationships,
-        };
+        let model = BmaNetwork::from_parts(String::default(), variables, relationships);
 
-        let layout = BmaLayout {
-            variables: layout_vars,
-            containers: vec![default_container],
-            description: String::default(),
-            zoom_level: None,
-            pan: None,
-        };
+        let layout = BmaLayout::from_parts(
+            layout_vars,
+            vec![default_container],
+            String::default(),
+            None,
+            None,
+        );
 
         Ok(BmaModel::new(model, layout, BTreeMap::new()))
     }
@@ -162,51 +149,57 @@ mod tests {
 
         /* === VARIABLES AND UPDATE FUNCTIONS === */
 
-        assert_eq!(bma_model.network.variables.len(), 2);
-        let first_variable = &bma_model.network.variables[0];
-        let second_variable = &bma_model.network.variables[1];
+        assert_eq!(bma_model.network().variables().len(), 2);
+        let first_variable = &bma_model.network().variables()[0];
+        let second_variable = &bma_model.network().variables()[1];
 
-        assert_eq!(first_variable.name, "A");
-        assert!(first_variable.formula.is_some());
+        assert_eq!(first_variable.name(), "A");
+        assert!(first_variable.formula().is_some());
         let formula_a = first_variable.formula_string();
         assert_eq!(formula_a, "min(var(0), (1 - var(1)))");
 
-        assert_eq!(second_variable.name, "B");
-        assert!(second_variable.formula.is_some());
+        assert_eq!(second_variable.name(), "B");
+        assert!(second_variable.formula().is_some());
         let formula_b = second_variable.formula_string();
         assert_eq!(formula_b, "var(0)");
 
         /* === RELATIONSHIPS === */
 
-        assert_eq!(bma_model.network.relationships.len(), 3);
+        assert_eq!(bma_model.network().relationships().len(), 3);
         // relationships go alphabetically, sorted by regulator and then target
-        let rel_a_self_activates = &bma_model.network.relationships[0];
-        let rel_1 = &bma_model.network.relationships[1];
-        let rel_b_inhibits_a = &bma_model.network.relationships[2];
-        assert_eq!(rel_b_inhibits_a.from_variable, 1); // B -| A
-        assert_eq!(rel_b_inhibits_a.to_variable, 0);
-        assert_eq!(rel_b_inhibits_a.r#type, RelationshipType::Inhibitor);
+        let rel_a_self_activates = &bma_model.network().relationships()[0];
+        let rel_1 = &bma_model.network().relationships()[1];
+        let rel_b_inhibits_a = &bma_model.network().relationships()[2];
+        assert_eq!(rel_b_inhibits_a.source(), 1); // B -| A
+        assert_eq!(rel_b_inhibits_a.target(), 0);
+        assert_eq!(
+            rel_b_inhibits_a.relationship_type(),
+            RelationshipType::Inhibitor
+        );
 
-        assert_eq!(rel_a_self_activates.from_variable, 0); // A -> A
-        assert_eq!(rel_a_self_activates.to_variable, 0);
-        assert_eq!(rel_a_self_activates.r#type, RelationshipType::Activator);
+        assert_eq!(rel_a_self_activates.source(), 0); // A -> A
+        assert_eq!(rel_a_self_activates.target(), 0);
+        assert_eq!(
+            rel_a_self_activates.relationship_type(),
+            RelationshipType::Activator
+        );
 
-        assert_eq!(rel_1.from_variable, 0); // A -> B
-        assert_eq!(rel_1.to_variable, 1);
-        assert_eq!(rel_1.r#type, RelationshipType::Activator);
+        assert_eq!(rel_1.source(), 0); // A -> B
+        assert_eq!(rel_1.target(), 1);
+        assert_eq!(rel_1.relationship_type(), RelationshipType::Activator);
 
         /* === LAYOUT === */
 
-        assert_eq!(bma_model.layout.variables.len(), 2);
-        let layout_var_a = &bma_model.layout.variables[0];
-        let layout_var_b = &bma_model.layout.variables[1];
-        assert_eq!(layout_var_a.name, "A");
-        assert_eq!(layout_var_b.name, "B");
+        assert_eq!(bma_model.layout().variables().len(), 2);
+        let layout_var_a = &bma_model.layout().variables()[0];
+        let layout_var_b = &bma_model.layout().variables()[1];
+        assert_eq!(layout_var_a.name(), "A");
+        assert_eq!(layout_var_b.name(), "B");
 
         // Verify that there is a default container
-        assert_eq!(bma_model.layout.containers.len(), 1);
-        let container = &bma_model.layout.containers[0];
-        assert_eq!(container.id, 0);
+        assert_eq!(bma_model.layout().containers().len(), 1);
+        let container = &bma_model.layout().containers()[0];
+        assert_eq!(container.id(), 0);
     }
 
     #[test]
@@ -223,21 +216,21 @@ mod tests {
 
         // only check relationships here
         // relationships go alphabetically, sorted by regulator and then target
-        assert_eq!(bma_model.network.relationships.len(), 3);
-        let rel_0 = &bma_model.network.relationships[0];
-        let rel_1 = &bma_model.network.relationships[1];
-        let rel_2 = &bma_model.network.relationships[2];
-        assert_eq!(rel_0.from_variable, 0); // A -> A
-        assert_eq!(rel_0.to_variable, 0);
-        assert_eq!(rel_0.r#type, RelationshipType::Activator);
+        assert_eq!(bma_model.network().relationships().len(), 3);
+        let rel_0 = &bma_model.network().relationships()[0];
+        let rel_1 = &bma_model.network().relationships()[1];
+        let rel_2 = &bma_model.network().relationships()[2];
+        assert_eq!(rel_0.source(), 0); // A -> A
+        assert_eq!(rel_0.target(), 0);
+        assert_eq!(rel_0.relationship_type(), RelationshipType::Activator);
 
-        assert_eq!(rel_1.from_variable, 0); // A -> B
-        assert_eq!(rel_1.to_variable, 1);
-        assert_eq!(rel_1.r#type, RelationshipType::Activator);
+        assert_eq!(rel_1.source(), 0); // A -> B
+        assert_eq!(rel_1.target(), 1);
+        assert_eq!(rel_1.relationship_type(), RelationshipType::Activator);
 
-        assert_eq!(rel_2.from_variable, 1); // B -> A
-        assert_eq!(rel_2.to_variable, 0);
-        assert_eq!(rel_2.r#type, RelationshipType::Activator);
+        assert_eq!(rel_2.source(), 1); // B -> A
+        assert_eq!(rel_2.target(), 0);
+        assert_eq!(rel_2.relationship_type(), RelationshipType::Activator);
     }
 
     #[test]
@@ -271,6 +264,9 @@ mod tests {
             panic!("Failed to convert BooleanNetwork to BmaModel for {path}: {e}")
         });
 
-        assert_eq!(bma_model.network.variables.len(), original_bn.num_vars());
+        assert_eq!(
+            bma_model.network().variables().len(),
+            original_bn.num_vars()
+        );
     }
 }

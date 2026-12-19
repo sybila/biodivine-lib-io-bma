@@ -31,23 +31,23 @@ mod tests {
     pub fn and_model() -> BmaModel {
         let expression = BmaUpdateFunction::try_from("var(1) * var(2)").unwrap();
 
-        BmaModel {
-            network: BmaNetwork {
-                name: String::new(),
-                variables: vec![
+        BmaModel::from_parts(
+            BmaNetwork::from_parts(
+                String::new(),
+                vec![
                     BmaVariable::new(1, "a", (0, 1), Some(expression.clone())),
                     BmaVariable::new(2, "b", (0, 1), Some(expression)),
                 ],
-                relationships: vec![
+                vec![
                     BmaRelationship::new_activator(100, 1, 1),
                     BmaRelationship::new_activator(101, 2, 1),
                     BmaRelationship::new_activator(102, 1, 2),
                     BmaRelationship::new_activator(103, 2, 2),
                 ],
-            },
-            layout: BmaLayout::default(),
-            metadata: BTreeMap::default(),
-        }
+            ),
+            BmaLayout::default(),
+            BTreeMap::default(),
+        )
     }
 
     /// Build a model with three variables, the first having a complex update function.
@@ -55,22 +55,22 @@ mod tests {
         let expression =
             BmaUpdateFunction::try_from("var(1) + (1 - min((var(2) + var(3)), 1))").unwrap();
 
-        BmaModel {
-            network: BmaNetwork {
-                name: String::new(),
-                variables: vec![
+        BmaModel::from_parts(
+            BmaNetwork::from_parts(
+                String::new(),
+                vec![
                     BmaVariable::new(1, "a", (0, 1), Some(expression)),
                     BmaVariable::new(2, "b", (0, 1), None),
                     BmaVariable::new(3, "c", (0, 1), None),
                 ],
-                relationships: vec![
+                vec![
                     BmaRelationship::new_activator(100, 1, 1),
                     BmaRelationship::new_activator(101, 2, 1),
                     BmaRelationship::new_activator(102, 3, 1),
                 ],
-            },
-            layout: BmaLayout::default(),
-            metadata: BTreeMap::default(),
-        }
+            ),
+            BmaLayout::default(),
+            BTreeMap::default(),
+        )
     }
 }

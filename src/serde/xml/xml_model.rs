@@ -71,54 +71,56 @@ impl From<BmaModel> for XmlBmaModel {
         // export used to drop every layout entry — type, position, container, cell —
         // because it converted the network variables alone).
         let variables = model
-            .network
-            .variables
+            .network()
+            .variables()
             .iter()
-            .map(|variable| match model.layout.find_variable(variable.id) {
-                Some(layout_variable) => {
-                    XmlVariable::from((variable.clone(), layout_variable.clone()))
-                }
-                None => XmlVariable::from(variable.clone()),
-            })
+            .map(
+                |variable| match model.layout().find_variable(variable.id()) {
+                    Some(layout_variable) => {
+                        XmlVariable::from((variable.clone(), layout_variable.clone()))
+                    }
+                    None => XmlVariable::from(variable.clone()),
+                },
+            )
             .collect();
         XmlBmaModel {
             variables: XmlVariables {
                 variable: variables,
             },
             relationships: XmlRelationships {
-                relationship: clone_into_vec(&model.network.relationships),
+                relationship: clone_into_vec(model.network().relationships()),
             },
             id: String::new(),
-            name: model.network.name.clone(),
-            description: model.layout.description.clone(),
+            name: model.network().name().to_owned(),
+            description: model.layout().description().to_owned(),
             // The `Layout` element carries the zoom level and the pan position, which
             // the JSON format does not model at all. Writing it unconditionally turned
             // "no zoom/pan" into "zoom 0, pan (0, 0)" on the way back (defect B5), so
             // it is written only when the model actually has one of the two.
-            layout: (model.layout.zoom_level.is_some() || model.layout.pan.is_some())
-                .then(|| model.layout.clone().into()),
+            layout: (model.layout().zoom_level().is_some() || model.layout().pan().is_some())
+                .then(|| model.layout().clone().into()),
             containers: Some(XmlContainers {
-                container: clone_into_vec(&model.layout.containers),
+                container: clone_into_vec(model.layout().containers()),
             }),
-            biocheck_version: model.metadata.get("biocheck_version").cloned(),
-            created_date: model.metadata.get("created_date").cloned(),
-            modified_date: model.metadata.get("modified_date").cloned(),
+            biocheck_version: model.metadata().get("biocheck_version").cloned(),
+            created_date: model.metadata().get("created_date").cloned(),
+            modified_date: model.metadata().get("modified_date").cloned(),
         }
     }
 }
 
 impl From<XmlBmaModel> for BmaModel {
     fn from(value: XmlBmaModel) -> Self {
-        let network = BmaNetwork {
-            name: value.name.clone(),
-            variables: value
+        let network = BmaNetwork::from_parts(
+            value.name.clone(),
+            value
                 .variables
                 .variable
                 .iter()
                 .map(|v| (&value, v).into())
                 .collect::<Vec<_>>(),
-            relationships: clone_into_vec(&value.relationships.relationship),
-        };
+            clone_into_vec(&value.relationships.relationship),
+        );
 
         let layout = BmaLayout::from(&value);
 
@@ -134,10 +136,6 @@ impl From<XmlBmaModel> for BmaModel {
             metadata.insert("modified_date".to_string(), modified_date.clone());
         }
 
-        BmaModel {
-            network,
-            layout,
-            metadata,
-        }
+        BmaModel::from_parts(network, layout, metadata)
     }
 }
