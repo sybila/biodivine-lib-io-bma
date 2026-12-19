@@ -1,0 +1,5 @@
+# Clippy lint behavior that cannot be expressed in Cargo.toml. The only option worth
+# setting here is `msrv`, and Clippy already falls back to `rust-version` in Cargo.toml;
+# the file exists so a future option has an obvious home. Keep it in sync with
+# `rust-version`.
+msrv = "1.95"
