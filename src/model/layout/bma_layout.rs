@@ -97,7 +97,7 @@ impl BmaLayout {
     /// The variable entries of the layout, mutably.
     ///
     /// The raw edit side of the layout: entries can be added, removed and reordered. The
-    /// invariants (unique ids, ids of variables the model holds) are what [`Validation`]
+    /// invariants (unique ids, ids of variables the model holds) are what [`crate::Validation`]
     /// checks; an edit that breaks one is reported there, not silently accepted.
     pub fn variables_mut(&mut self) -> &mut Vec<BmaLayoutVariable> {
         &mut self.variables

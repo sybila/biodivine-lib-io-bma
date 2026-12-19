@@ -1,4 +1,23 @@
 //! Rust library for working with models in BMA format.
+//!
+//! # The two file formats, and the XML layout asymmetry
+//!
+//! A BMA model exists in two file formats: JSON (`.json`) and XML (`.xml`). Both hold the same
+//! model — the network (variables and their formulas, the relationships) — but they hold the
+//! *layout* differently. The JSON format keeps the layout in its own `Layout` section with one
+//! entry per variable; the XML format stores the layout of a variable **inside** the variable
+//! element, so every XML `<Variable>` carries layout data (position, angle, type, container,
+//! cell) and "no layout entry" is not representable in it.
+//!
+//! The consequence, recorded here because it is a round-trip property a user can observe:
+//! `from_xml_string ∘ to_xml_string` fabricates a default layout entry (position (0, 0), angle
+//! 0, type `Default`, no container) for a variable that had no layout entry in the model that
+//! was written. Reading a JSON model and writing it as XML, then reading the XML back, gives a
+//! model whose layout holds an entry per variable; the network part is always equal. The JSON
+//! round trip is exact. [`BmaModel::xml_expressiveness_issues`] reports the parts of a model the
+//! XML format cannot express (a layout description, a layout name that differs from the
+//! network name, metadata keys XML does not know); an empty result means the XML round trip
+//! gives back an equal model.
 #![warn(clippy::pedantic)]
 // On top of the pedantic configuration, we do turn off these checks.
 #![allow(clippy::missing_errors_doc)]
@@ -26,8 +45,20 @@ pub use crate::model::layout::bma_layout_variable::{
 };
 
 mod validation;
-pub use validation::{
-    ContextualValidation, ErrorReporter, ReporterWrapper, Validation, VecReporter,
-};
+pub use validation::{ContextualValidation, ErrorReporter, Validation};
+
+// The reporter plumbing is an implementation detail of `validate`: an external user validates
+// with `validate` and matches on the errors it returns. The types stay nameable (removing them
+// would break code that implements a custom reporter), but deprecated since 0.2.0.
+#[deprecated(
+    since = "0.2.0",
+    note = "the reporters are an implementation detail of `Validation::validate`; use `validate` and match on its errors"
+)]
+pub use validation::ReporterWrapper;
+#[deprecated(
+    since = "0.2.0",
+    note = "the reporters are an implementation detail of `Validation::validate`; use `validate` and match on its errors"
+)]
+pub use validation::VecReporter;
 
 pub(crate) mod utils;
