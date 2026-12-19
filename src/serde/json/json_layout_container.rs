@@ -1,6 +1,6 @@
 use crate::BmaLayoutContainer;
+use crate::serde::decimal::JsonDecimal;
 use crate::serde::quote_num::QuoteNum;
-use crate::utils::{decimal_or_default, f64_or_default};
 use serde::{Deserialize, Serialize};
 
 /// Structure to deserialize JSON info about layout container.
@@ -15,9 +15,9 @@ pub(crate) struct JsonLayoutContainer {
     #[serde(rename = "Size", alias = "size")]
     pub size: QuoteNum,
     #[serde(rename = "PositionX", alias = "positionX")]
-    pub position_x: f64,
+    pub position_x: JsonDecimal,
     #[serde(rename = "PositionY", alias = "positionY")]
-    pub position_y: f64,
+    pub position_y: JsonDecimal,
 }
 
 impl From<BmaLayoutContainer> for JsonLayoutContainer {
@@ -26,8 +26,8 @@ impl From<BmaLayoutContainer> for JsonLayoutContainer {
             id: value.id.into(),
             name: value.name.clone(),
             size: value.size.into(),
-            position_x: f64_or_default(value.position.0),
-            position_y: f64_or_default(value.position.1),
+            position_x: JsonDecimal(value.position.0),
+            position_y: JsonDecimal(value.position.1),
         }
     }
 }
@@ -38,10 +38,7 @@ impl From<JsonLayoutContainer> for BmaLayoutContainer {
             id: value.id.into(),
             name: value.name.clone(),
             size: value.size.into(),
-            position: (
-                decimal_or_default(value.position_x),
-                decimal_or_default(value.position_y),
-            ),
+            position: (value.position_x.0, value.position_y.0),
         }
     }
 }

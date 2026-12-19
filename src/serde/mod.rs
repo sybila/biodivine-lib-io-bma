@@ -1,3 +1,4 @@
+pub(crate) mod decimal;
 pub(crate) mod json;
 pub(crate) mod xml;
 

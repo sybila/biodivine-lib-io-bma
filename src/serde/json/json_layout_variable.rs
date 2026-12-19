@@ -1,5 +1,5 @@
+use crate::serde::decimal::JsonDecimal;
 use crate::serde::quote_num::QuoteNum;
-use crate::utils::{decimal_or_default, f64_or_default};
 use crate::{BmaLayoutVariable, VariableType};
 use serde::{Deserialize, Serialize};
 
@@ -18,11 +18,11 @@ pub(crate) struct JsonLayoutVariable {
     #[serde(default, rename = "Type", alias = "type")]
     pub r#type: VariableType,
     #[serde(default, rename = "PositionX", alias = "positionX")]
-    pub position_x: f64,
+    pub position_x: JsonDecimal,
     #[serde(default, rename = "PositionY", alias = "positionY")]
-    pub position_y: f64,
+    pub position_y: JsonDecimal,
     #[serde(default, rename = "Angle", alias = "angle")]
-    pub angle: f64,
+    pub angle: JsonDecimal,
     #[serde(default, rename = "Description", alias = "description")]
     pub description: String,
     #[serde(default, rename = "ContainerId", alias = "containerId")]
@@ -46,11 +46,8 @@ impl From<JsonLayoutVariable> for BmaLayoutVariable {
             r#type: value.r#type,
             name: value.name.clone(),
             description: value.description.clone(),
-            position: (
-                decimal_or_default(value.position_x),
-                decimal_or_default(value.position_y),
-            ),
-            angle: decimal_or_default(value.angle),
+            position: (value.position_x.0, value.position_y.0),
+            angle: value.angle.0,
             cell,
         }
     }
@@ -67,9 +64,9 @@ impl From<BmaLayoutVariable> for JsonLayoutVariable {
             id: value.id.into(),
             name: value.name,
             r#type: value.r#type,
-            position_x: f64_or_default(value.position.0),
-            position_y: f64_or_default(value.position.1),
-            angle: f64_or_default(value.angle),
+            position_x: JsonDecimal(value.position.0),
+            position_y: JsonDecimal(value.position.1),
+            angle: JsonDecimal(value.angle),
             description: value.description.clone(),
             container_id: value.container_id.map(std::convert::Into::into),
             cell_x,

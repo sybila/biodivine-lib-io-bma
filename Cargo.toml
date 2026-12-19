@@ -47,7 +47,9 @@ path = "src/bin/bma_to_aeon.rs"
 biodivine-lib-bdd = ">=0.6.2, <1.0.0"
 biodivine-lib-param-bn = { version = ">=0.7.2, <1.0.0", optional = true }
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+# `arbitrary_precision` keeps JSON numbers as their exact written text, which lets
+# the layout coordinates round-trip without floating-point loss (defect B4).
+serde_json = { version = "1.0", features = ["arbitrary_precision"] }
 serde_with = "3.16"
 serde-xml-rs = "0.8"
 num-traits = "0.2"
