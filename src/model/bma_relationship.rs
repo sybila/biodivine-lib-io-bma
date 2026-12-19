@@ -109,6 +109,7 @@ impl ContextualValidation<BmaNetwork> for BmaRelationship {
 
 /// Possible validation errors for [`BmaRelationship`].
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BmaRelationshipError {
     #[error("(Relationship: `{id}`) Relationship id must be unique in the `BmaNetwork`")]
     IdNotUnique { id: u32 },

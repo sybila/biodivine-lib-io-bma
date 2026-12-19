@@ -37,6 +37,7 @@ impl BmaLayout {
 
 /// Possible validation errors for [`BmaLayout`].
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BmaLayoutError {
     #[error(transparent)]
     Variable(#[from] BmaLayoutVariableError),

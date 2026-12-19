@@ -178,6 +178,7 @@ impl Default for BmaVariable {
 
 /// Possible validation errors for [`BmaVariable`].
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BmaVariableError {
     #[error("(Variable id: `{id}`) Id must be unique in the `BmaNetwork`")]
     IdNotUnique { id: u32 },
@@ -225,6 +226,7 @@ pub enum BmaVariableError {
 
 /// Possible validation error type for [`BmaVariable`] concerning function regulators.
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum RegulatorErrorType {
     #[error("Variable does not exist")]
     MissingVariable,
@@ -270,7 +272,7 @@ impl ContextualValidation<BmaNetwork> for BmaVariable {
             });
         }
 
-        let mut regulators = Vec::from_iter(context.get_regulators(self.id, &None));
+        let mut regulators = Vec::from_iter(context.regulators(self.id, &None));
         regulators.sort_unstable();
 
         if self.has_constant_range() {
@@ -343,8 +345,10 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
             expression,
         }),
         Ok(mut function_table) => {
-            let declared_activators = context.get_regulators(variable.id, &Some(Activator));
-            let declared_inhibitors = context.get_regulators(variable.id, &Some(Inhibitor));
+            let declared_activators: Vec<u32> =
+                context.regulators(variable.id, &Some(Activator)).collect();
+            let declared_inhibitors: Vec<u32> =
+                context.regulators(variable.id, &Some(Inhibitor)).collect();
 
             for reg_var in regulators {
                 let regulator = context

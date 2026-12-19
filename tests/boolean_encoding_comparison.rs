@@ -599,7 +599,7 @@ fn compare_parsed(path: &str, model: &BmaModel) -> Outcome {
             .network
             .find_variable(info.var_id)
             .expect("the variable comes from this network");
-        let mut regulators: HashSet<u32> = model.network.get_regulators(info.var_id, &None);
+        let mut regulators: HashSet<u32> = model.network.regulators(info.var_id, &None).collect();
         if let Some(Ok(function)) = &variable.formula {
             regulators.extend(function.collect_variables());
         }

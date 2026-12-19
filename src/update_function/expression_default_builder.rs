@@ -30,8 +30,8 @@ pub(crate) fn create_default_update_fn(model: &BmaNetwork, var_id: u32) -> BmaUp
         }
     }
 
-    let positive = model.get_regulators(var_id, &Some(RelationshipType::Activator));
-    let negative = model.get_regulators(var_id, &Some(RelationshipType::Inhibitor));
+    let positive: std::collections::HashSet<u32> = model.regulators(var_id, &Some(RelationshipType::Activator)).collect();
+    let negative: std::collections::HashSet<u32> = model.regulators(var_id, &Some(RelationshipType::Inhibitor)).collect();
     if positive.is_empty() && negative.is_empty() {
         // This is an undetermined input, in which case we set it to zero,
         // because that's what BMA does.

@@ -87,12 +87,12 @@ impl BmaModel {
     /// Check if all variables in the model are Boolean (max level is 1).
     #[must_use]
     pub fn is_boolean(&self) -> bool {
-        self.get_max_var_level() <= 1
+        self.max_variable_level() <= 1
     }
 
-    /// Get the maximum level across all variables in the BMA model.
+    /// The maximum level across all variables in the BMA model.
     #[must_use]
-    pub fn get_max_var_level(&self) -> u32 {
+    pub fn max_variable_level(&self) -> u32 {
         let mut max_level = 0;
         self.network.variables.iter().for_each(|v| {
             // just in case, lets check both `range_from` and `range_to`
@@ -100,9 +100,20 @@ impl BmaModel {
         });
         max_level
     }
+
+    /// The maximum level across all variables in the BMA model.
+    #[deprecated(
+        since = "0.2.0",
+        note = "renamed `max_variable_level` (getters carry no `get_` prefix)"
+    )]
+    #[must_use]
+    pub fn get_max_var_level(&self) -> u32 {
+        self.max_variable_level()
+    }
 }
 
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BmaModelError {
     #[error(transparent)]
     Network(#[from] BmaNetworkError),
@@ -152,7 +163,7 @@ mod tests {
         };
         model.validate().unwrap();
         assert!(!model.is_boolean());
-        assert_eq!(model.get_max_var_level(), 3);
+        assert_eq!(model.max_variable_level(), 3);
     }
 
     #[test]
@@ -225,6 +236,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn get_regulators_returns_source_variable_ids() {
         let mut network = BmaNetwork::default();
         network
@@ -249,11 +261,11 @@ mod tests {
             metadata: BTreeMap::default(),
         };
 
-        let regulators = model.network.get_regulators(2, &Some(Activator));
+        let regulators: HashSet<u32> = model.network.regulators(2, &Some(Activator)).collect();
         assert_eq!(regulators, HashSet::from_iter(vec![3]));
-        let regulators = model.network.get_regulators(2, &Some(Inhibitor));
+        let regulators: HashSet<u32> = model.network.regulators(2, &Some(Inhibitor)).collect();
         assert_eq!(regulators, HashSet::from_iter(vec![1]));
-        let regulators = model.network.get_regulators(2, &None);
+        let regulators: HashSet<u32> = model.network.regulators(2, &None).collect();
         assert_eq!(regulators, HashSet::from_iter(vec![1, 3]));
     }
 

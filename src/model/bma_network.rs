@@ -38,24 +38,40 @@ impl BmaNetwork {
         self.variables.iter().find(|v| v.id == id)
     }
 
-    /// Get regulators of a particular variable, optionally filtered by regulator type.
-    /// The regulators are represented by their IDs.
+    /// The variables that regulate `target_var`, optionally filtered by regulator type, in
+    /// increasing id order and each once (a pair of variables may carry more than one
+    /// relationship).
     ///
     /// If network validation passed successfully, you can assume that there is no
     /// [`RelationshipType::Unknown`] (i.e. every relationship is either an activator,
     /// or an inhibitor).
+    pub fn regulators(
+        &self,
+        target_var: u32,
+        relationship: &Option<RelationshipType>,
+    ) -> impl Iterator<Item = u32> {
+        let regulators: std::collections::BTreeSet<u32> = self
+            .relationships
+            .iter()
+            .filter(|r| r.to_variable == target_var)
+            .filter(|r| relationship.as_ref().is_none_or(|x| *x == r.r#type))
+            .map(|r| r.from_variable)
+            .collect();
+        regulators.into_iter()
+    }
+
+    /// The regulators of a particular variable as a hash set.
+    #[deprecated(
+        since = "0.2.0",
+        note = "use `regulators`, which iterates in a deterministic order"
+    )]
     #[must_use]
     pub fn get_regulators(
         &self,
         target_var: u32,
         relationship: &Option<RelationshipType>,
     ) -> HashSet<u32> {
-        self.relationships
-            .iter()
-            .filter(|r| r.to_variable == target_var)
-            .filter(|r| relationship.as_ref().is_none_or(|x| *x == r.r#type))
-            .map(|r| r.from_variable)
-            .collect()
+        self.regulators(target_var, relationship).collect()
     }
 }
 
@@ -105,6 +121,7 @@ impl BmaNetwork {
 
 /// Possible validation errors for [`BmaNetwork`].
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BmaNetworkError {
     #[error(transparent)]
     Variable(#[from] BmaVariableError),
@@ -131,7 +148,8 @@ impl Validation for BmaNetwork {
 #[cfg(test)]
 mod tests {
     use crate::model::tests::simple_network;
-    use crate::{BmaNetwork, Validation};
+    use crate::{BmaNetwork, BmaRelationship, BmaVariable, RelationshipType, Validation};
+    use RelationshipType::{Activator, Inhibitor};
 
     #[test]
     fn default_network_is_valid() {
@@ -143,5 +161,30 @@ mod tests {
     fn simple_network_is_valid() {
         let network = simple_network();
         assert!(network.validate().is_ok());
+    }
+
+    /// AR-25: the regulators iterate in a deterministic (increasing id) order, each once,
+    /// filtered by type.
+    #[test]
+    fn regulators_are_deterministic_and_sorted() {
+        let network = BmaNetwork {
+            name: String::new(),
+            variables: vec![
+                BmaVariable::new_boolean(1, "a", None),
+                BmaVariable::new_boolean(2, "b", None),
+                BmaVariable::new_boolean(3, "c", None),
+            ],
+            relationships: vec![
+                BmaRelationship::new_activator(10, 3, 1),
+                BmaRelationship::new_inhibitor(11, 2, 1),
+                BmaRelationship::new_activator(12, 3, 1),
+            ],
+        };
+        let all: Vec<u32> = network.regulators(1, &None).collect();
+        assert_eq!(all, [2, 3]);
+        let activators: Vec<u32> = network.regulators(1, &Some(Activator)).collect();
+        assert_eq!(activators, [3]);
+        let inhibitors: Vec<u32> = network.regulators(1, &Some(Inhibitor)).collect();
+        assert_eq!(inhibitors, [2]);
     }
 }

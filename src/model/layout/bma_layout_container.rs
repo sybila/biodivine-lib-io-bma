@@ -42,6 +42,7 @@ impl BmaLayoutContainer {
 }
 
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BmaLayoutContainerError {
     #[error("(Container: `{id}`) Id must be unique within `BmaLayout`")]
     IdNotUnique { id: u32 },

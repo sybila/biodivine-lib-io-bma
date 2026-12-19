@@ -99,6 +99,7 @@ impl<'de> Deserialize<'de> for VariableType {
 
 /// Possible validation errors for [`BmaLayoutVariable`].
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BmaLayoutVariableError {
     #[error("(Layout var.: `{id}`) Id must be unique within `BmaLayout`")]
     IdNotUnique { id: u32 },

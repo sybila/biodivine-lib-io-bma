@@ -88,7 +88,7 @@ impl BmaNetwork {
 
         // Regulators declared in the model, not what actually appears in function.
         let mut regulators_map = BTreeMap::new();
-        for id in self.get_regulators(var_id, &None) {
+        for id in self.regulators(var_id, &None) {
             let var = self
                 .find_variable(id)
                 .ok_or_else(|| anyhow!("Regulator variable `{id}` does not exist"))?;
