@@ -560,7 +560,10 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
+    // The validate method panics with an explicit precondition message when the
+    // element is not part of the enclosing structure; pinning the message keeps
+    // the test failing if the failure changes shape.
+    #[should_panic(expected = "validated variable is not part of the `BmaNetwork`")]
     fn cannot_validate_when_not_in_network() {
         let variable = BmaVariable::default();
         let network = BmaNetwork::default();

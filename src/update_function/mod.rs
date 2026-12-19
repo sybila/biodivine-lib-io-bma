@@ -22,7 +22,8 @@ pub use bma_update_function_evaluation::FunctionTable;
 #[cfg(test)]
 mod tests {
     use crate::update_function::BmaUpdateFunction;
-    use crate::{BmaModel, BmaNetwork, BmaRelationship, BmaVariable};
+    use crate::{BmaLayout, BmaModel, BmaNetwork, BmaRelationship, BmaVariable};
+    use std::collections::HashMap;
 
     /// Build a model with two variables, each having update function "a * b" (boolean AND on {0,1}).
     pub fn and_model() -> BmaModel {
@@ -30,7 +31,7 @@ mod tests {
 
         BmaModel {
             network: BmaNetwork {
-                name: "".to_string(),
+                name: String::new(),
                 variables: vec![
                     BmaVariable::new(1, "a", (0, 1), Some(expression.clone())),
                     BmaVariable::new(2, "b", (0, 1), Some(expression)),
@@ -42,8 +43,8 @@ mod tests {
                     BmaRelationship::new_activator(103, 2, 2),
                 ],
             },
-            layout: Default::default(),
-            metadata: Default::default(),
+            layout: BmaLayout::default(),
+            metadata: HashMap::default(),
         }
     }
 
@@ -54,7 +55,7 @@ mod tests {
 
         BmaModel {
             network: BmaNetwork {
-                name: "".to_string(),
+                name: String::new(),
                 variables: vec![
                     BmaVariable::new(1, "a", (0, 1), Some(expression)),
                     BmaVariable::new(2, "b", (0, 1), None),
@@ -66,8 +67,8 @@ mod tests {
                     BmaRelationship::new_activator(102, 3, 1),
                 ],
             },
-            layout: Default::default(),
-            metadata: Default::default(),
+            layout: BmaLayout::default(),
+            metadata: HashMap::default(),
         }
     }
 }

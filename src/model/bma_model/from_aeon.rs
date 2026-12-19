@@ -149,13 +149,13 @@ mod tests {
 
     #[test]
     fn test_from_bn() {
-        let aeon_model = r#"
+        let aeon_model = r"
         $A: A & !B
         $B: A
         B -| A
         A -> A
         A -> B
-        "#;
+        ";
         let bn = BooleanNetwork::try_from(aeon_model).unwrap();
 
         let bma_model = BmaModel::try_from(&bn).unwrap();
@@ -163,17 +163,17 @@ mod tests {
         /* === VARIABLES AND UPDATE FUNCTIONS === */
 
         assert_eq!(bma_model.network.variables.len(), 2);
-        let var_a_bma = &bma_model.network.variables[0];
-        let var_b_bma = &bma_model.network.variables[1];
+        let first_variable = &bma_model.network.variables[0];
+        let second_variable = &bma_model.network.variables[1];
 
-        assert_eq!(var_a_bma.name, "A");
-        assert!(var_a_bma.formula.is_some());
-        let formula_a = var_a_bma.formula_string();
+        assert_eq!(first_variable.name, "A");
+        assert!(first_variable.formula.is_some());
+        let formula_a = first_variable.formula_string();
         assert_eq!(formula_a, "min(var(0), (1 - var(1)))");
 
-        assert_eq!(var_b_bma.name, "B");
-        assert!(var_b_bma.formula.is_some());
-        let formula_b = var_b_bma.formula_string();
+        assert_eq!(second_variable.name, "B");
+        assert!(second_variable.formula.is_some());
+        let formula_b = second_variable.formula_string();
         assert_eq!(formula_b, "var(0)");
 
         /* === RELATIONSHIPS === */
@@ -181,7 +181,7 @@ mod tests {
         assert_eq!(bma_model.network.relationships.len(), 3);
         // relationships go alphabetically, sorted by regulator and then target
         let rel_a_self_activates = &bma_model.network.relationships[0];
-        let rel_a_activates_b = &bma_model.network.relationships[1];
+        let rel_1 = &bma_model.network.relationships[1];
         let rel_b_inhibits_a = &bma_model.network.relationships[2];
         assert_eq!(rel_b_inhibits_a.from_variable, 1); // B -| A
         assert_eq!(rel_b_inhibits_a.to_variable, 0);
@@ -191,9 +191,9 @@ mod tests {
         assert_eq!(rel_a_self_activates.to_variable, 0);
         assert_eq!(rel_a_self_activates.r#type, RelationshipType::Activator);
 
-        assert_eq!(rel_a_activates_b.from_variable, 0); // A -> B
-        assert_eq!(rel_a_activates_b.to_variable, 1);
-        assert_eq!(rel_a_activates_b.r#type, RelationshipType::Activator);
+        assert_eq!(rel_1.from_variable, 0); // A -> B
+        assert_eq!(rel_1.to_variable, 1);
+        assert_eq!(rel_1.r#type, RelationshipType::Activator);
 
         /* === LAYOUT === */
 
@@ -211,41 +211,41 @@ mod tests {
 
     #[test]
     fn test_from_bn_non_monotonic() {
-        let aeon_model = r#"
+        let aeon_model = r"
         $A: (A & B) | (!A & !B)
         $B: A
         B -? A
         A -? A
         A -> B
-        "#;
+        ";
         let bn = BooleanNetwork::try_from(aeon_model).unwrap();
         let bma_model = BmaModel::try_from(&bn).unwrap();
 
         // only check relationships here
         // relationships go alphabetically, sorted by regulator and then target
         assert_eq!(bma_model.network.relationships.len(), 3);
-        let rel_a_activates_a = &bma_model.network.relationships[0];
-        let rel_a_activates_b = &bma_model.network.relationships[1];
-        let rel_b_activates_a = &bma_model.network.relationships[2];
-        assert_eq!(rel_a_activates_a.from_variable, 0); // A -> A
-        assert_eq!(rel_a_activates_a.to_variable, 0);
-        assert_eq!(rel_a_activates_a.r#type, RelationshipType::Activator);
+        let rel_0 = &bma_model.network.relationships[0];
+        let rel_1 = &bma_model.network.relationships[1];
+        let rel_2 = &bma_model.network.relationships[2];
+        assert_eq!(rel_0.from_variable, 0); // A -> A
+        assert_eq!(rel_0.to_variable, 0);
+        assert_eq!(rel_0.r#type, RelationshipType::Activator);
 
-        assert_eq!(rel_a_activates_b.from_variable, 0); // A -> B
-        assert_eq!(rel_a_activates_b.to_variable, 1);
-        assert_eq!(rel_a_activates_b.r#type, RelationshipType::Activator);
+        assert_eq!(rel_1.from_variable, 0); // A -> B
+        assert_eq!(rel_1.to_variable, 1);
+        assert_eq!(rel_1.r#type, RelationshipType::Activator);
 
-        assert_eq!(rel_b_activates_a.from_variable, 1); // B -> A
-        assert_eq!(rel_b_activates_a.to_variable, 0);
-        assert_eq!(rel_b_activates_a.r#type, RelationshipType::Activator);
+        assert_eq!(rel_2.from_variable, 1); // B -> A
+        assert_eq!(rel_2.to_variable, 0);
+        assert_eq!(rel_2.r#type, RelationshipType::Activator);
     }
 
     #[test]
     fn test_from_parametrized_bn() {
-        let aeon_model = r#"
+        let aeon_model = r"
         $A: f(A)
         A -?? A
-        "#;
+        ";
         let bn = BooleanNetwork::try_from(aeon_model).unwrap();
 
         let result = BmaModel::try_from(&bn);
@@ -260,18 +260,15 @@ mod tests {
 
         // Read the AEON file
         let aeon_content = std::fs::read_to_string(path)
-            .unwrap_or_else(|e| panic!("Failed to read file {}: {}", path, e));
+            .unwrap_or_else(|e| panic!("Failed to read file {path}: {e}"));
 
         // Parse AEON into BooleanNetwork
         let original_bn = BooleanNetwork::try_from(aeon_content.as_str())
-            .unwrap_or_else(|e| panic!("Failed to parse aeon file {}: {}", path, e));
+            .unwrap_or_else(|e| panic!("Failed to parse aeon file {path}: {e}"));
 
         // Convert BooleanNetwork to BmaModel
         let bma_model = BmaModel::try_from(&original_bn).unwrap_or_else(|e| {
-            panic!(
-                "Failed to convert BooleanNetwork to BmaModel for {}: {}",
-                path, e
-            )
+            panic!("Failed to convert BooleanNetwork to BmaModel for {path}: {e}")
         });
 
         assert_eq!(bma_model.network.variables.len(), original_bn.num_vars());

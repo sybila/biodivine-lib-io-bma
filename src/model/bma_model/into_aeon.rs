@@ -482,7 +482,7 @@ mod tests {
         ];
 
         // These three models have a constant node with weird/invalid update functions.
-        let unsafe_models = vec![
+        let unsafe_models = [
             "./models/json-export-from-repo/Skin2D_5X2_TF.json",
             "./models/json-export-from-repo/Skin2D_5X2.json",
             "./models/json-export-from-tool/Leukaemia.json",
@@ -492,17 +492,20 @@ mod tests {
             for file in std::fs::read_dir(folder).unwrap() {
                 let file = file.unwrap();
                 let file_name = file.file_name().to_str().unwrap().to_owned();
-                if !file_name.ends_with(".json") {
+                if !std::path::Path::new(&file_name)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                {
                     continue;
                 }
 
-                let path = format!("{}/{}", folder, file_name);
+                let path = format!("{folder}/{file_name}");
                 if unsafe_models.contains(&path.as_str()) {
-                    println!("Skipping {}", path);
+                    println!("Skipping {path}");
                     continue;
                 }
 
-                println!("File: {}/{}", folder, file_name);
+                println!("File: {folder}/{file_name}");
 
                 // Even though remaining JSON models have some validation issues, they should
                 // not affect the Boolean conversion.
@@ -633,12 +636,12 @@ mod tests {
         let result_bn = BooleanNetwork::try_from(&bma_model)
             .and_then(|it| it.infer_valid_graph().map_err(|e| anyhow!(e)));
 
-        let bn_str = r#"
+        let bn_str = r"
         v1_a_b1 -| v2_b_b1
         v2_b_b1 -> v1_a_b1
         $v1_a_b1: v2_b_b1
         $v2_b_b1: !v1_a_b1
-    "#;
+    ";
         let expected_bn = BooleanNetwork::try_from(bn_str).unwrap();
 
         assert!(result_bn.is_ok());
@@ -651,7 +654,7 @@ mod tests {
         let result_bn = BooleanNetwork::try_from(&bma_model)
             .and_then(|it| it.infer_valid_graph().map_err(|e| anyhow!(e)));
 
-        let bn_str = r#"
+        let bn_str = r"
         v1_a_b1 -| v2_b_b1
         v1_a_b1 -> v3_c_b1
         v2_b_b1 -> v1_a_b1
@@ -660,7 +663,7 @@ mod tests {
         $v1_a_b1: v2_b_b1
         $v2_b_b1: !v1_a_b1
         $v3_c_b1: v1_a_b1 & v2_b_b1 & v3_c_b1
-    "#;
+    ";
         let expected_bn = BooleanNetwork::try_from(bn_str).unwrap();
         assert_eq!(result_bn.unwrap(), expected_bn);
     }
@@ -677,7 +680,7 @@ mod tests {
         (network, minimal.spaces().iter().collect())
     }
 
-    fn test_traps(path: &str, expected: Vec<BTreeMap<String, u32>>) {
+    fn test_traps(path: &str, expected: &[BTreeMap<String, u32>]) {
         let (network, spaces) = get_traps(path);
         for space in &spaces {
             println!(
@@ -691,8 +694,7 @@ mod tests {
 
             let mut space_map = BTreeMap::new();
             for (v, b) in space.to_values() {
-                let full_name = network.get_variable_name(v).split("_").collect::<Vec<_>>();
-                let _id = full_name[0];
+                let full_name = network.get_variable_name(v).split('_').collect::<Vec<_>>();
                 let name = full_name[1..(full_name.len() - 1)].join("_");
                 let level = full_name.last().unwrap()[1..].parse::<u32>().unwrap();
 
@@ -704,7 +706,7 @@ mod tests {
                 }
             }
 
-            println!("{:?}", space_map);
+            println!("{space_map:?}");
             assert!(expected.contains(&space_map));
         }
 
@@ -717,7 +719,7 @@ mod tests {
         // [2]	[2]	[2]	[2]	[2]	[2]	[2]
         test_traps(
             "./models/json-export-from-tool/Activator-Inhibitor Oscillation.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("A".to_string(), 2u32),
                 ("B".to_string(), 2u32),
                 ("C".to_string(), 2u32),
@@ -771,7 +773,7 @@ mod tests {
 
         test_traps(
             "./models/json-export-from-tool/CancerSignalling.json",
-            vec![expected],
+            &[expected],
         );
     }
 
@@ -781,7 +783,7 @@ mod tests {
         //[4]	[9]	[4]	[2]
         test_traps(
             "./models/json-export-from-tool/Homeostasis.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("A".to_string(), 4u32),
                 ("B".to_string(), 9u32),
                 ("I".to_string(), 4u32),
@@ -796,7 +798,7 @@ mod tests {
         //[4]	[9]	[4]	[2]
         test_traps(
             "./models/json-export-from-tool/Hyperbolic.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("A_a".to_string(), 0u32),
                 ("I_a".to_string(), 0u32),
                 ("O_a".to_string(), 0u32),
@@ -866,19 +868,21 @@ mod tests {
             1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 2, 1, 0, 1, 0, 1, 1, 0, 1, 2, 1, 1, 1, 0, 0, 0, 1, 1, 1,
             1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0,
         ];
-        let expected = BTreeMap::from_iter(names.iter().map(|it| it.to_string()).zip(values));
-
-        test_traps(
-            "./models/json-export-from-tool/Leukaemia.json",
-            vec![expected],
+        let expected = BTreeMap::from_iter(
+            names
+                .iter()
+                .map(std::string::ToString::to_string)
+                .zip(values),
         );
+
+        test_traps("./models/json-export-from-tool/Leukaemia.json", &[expected]);
     }
 
     #[test]
     fn test_traps_linear() {
         test_traps(
             "./models/json-export-from-tool/Linear.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("A".to_string(), 2u32),
                 ("I".to_string(), 2u32),
                 ("O".to_string(), 2u32),
@@ -890,7 +894,7 @@ mod tests {
     fn test_traps_mutual_inhibition() {
         test_traps(
             "./models/json-export-from-tool/Mutual Inhibition.json",
-            vec![
+            &[
                 BTreeMap::from_iter([
                     ("A".to_string(), 0u32),
                     ("B_active".to_string(), 0u32),
@@ -915,7 +919,7 @@ mod tests {
     fn test_traps_oscillatory_negative_feedback() {
         test_traps(
             "./models/json-export-from-tool/Oscillatory negative feedback.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("A_a".to_string(), 1u32),
                 ("B_a".to_string(), 1u32),
                 ("I_a".to_string(), 2u32),
@@ -928,7 +932,7 @@ mod tests {
     fn test_traps_perfect_adaptation() {
         test_traps(
             "./models/json-export-from-tool/Perfect Adaptation.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("A".to_string(), 0u32),
                 ("B".to_string(), 0u32),
                 ("C".to_string(), 0u32),
@@ -942,7 +946,7 @@ mod tests {
     fn test_traps_sigmoidal() {
         test_traps(
             "./models/json-export-from-tool/Sigmoidal.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("A_a".to_string(), 0u32),
                 ("I_a".to_string(), 0u32),
                 ("O_a".to_string(), 0u32),
@@ -975,7 +979,7 @@ mod tests {
     fn test_traps_toy_stable() {
         test_traps(
             "./models/json-export-from-tool/ToyModelStable.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("a".to_string(), 0u32),
                 ("b".to_string(), 0u32),
                 ("c".to_string(), 0u32),
@@ -987,7 +991,7 @@ mod tests {
     fn test_traps_toy_unstable() {
         test_traps(
             "./models/json-export-from-tool/ToyModelUnstable.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("a".to_string(), 2u32),
                 ("b".to_string(), 2u32),
                 ("c".to_string(), 2u32),
@@ -1002,7 +1006,7 @@ mod tests {
     fn test_traps_e_coli() {
         test_traps(
             "./models/json-export-from-repo/E coli Tarfunc.json",
-            vec![BTreeMap::from_iter([
+            &[BTreeMap::from_iter([
                 ("Aspartate".to_string(), 0u32),
                 ("CheA".to_string(), 2u32),
                 ("CheB".to_string(), 5u32),
@@ -1019,7 +1023,7 @@ mod tests {
     fn test_traps_two_var() {
         test_traps(
             "./models/json-export-from-repo/2var_unstable (1).json",
-            vec![
+            &[
                 BTreeMap::from_iter([("X".to_string(), 1u32), ("Y".to_string(), 1u32)]),
                 BTreeMap::from_iter([("X".to_string(), 0u32), ("Y".to_string(), 0u32)]),
             ],

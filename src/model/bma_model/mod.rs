@@ -237,8 +237,8 @@ mod tests {
             .push(BmaRelationship::new_activator(11, 3, 2));
         let model = BmaModel {
             network,
-            layout: Default::default(),
-            metadata: Default::default(),
+            layout: BmaLayout::default(),
+            metadata: HashMap::default(),
         };
 
         let regulators = model.network.get_regulators(2, &Some(Activator));

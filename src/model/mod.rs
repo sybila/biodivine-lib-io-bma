@@ -22,7 +22,6 @@ mod tests {
                 BmaRelationship::new_activator(0, 0, 3),
                 BmaRelationship::new_inhibitor(1, 3, 3),
             ],
-            ..Default::default()
         }
     }
 

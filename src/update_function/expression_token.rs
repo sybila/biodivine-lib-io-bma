@@ -78,7 +78,7 @@ pub fn try_tokenize_bma_formula(
     let (tokens, length) = try_tokenize_recursive(&chars, 0, false, false, variable_id_hint)?;
 
     // If the tokenizer succeeds, it should always read the whole string.
-    debug_assert!(length == chars.len());
+    debug_assert_eq!(length, chars.len());
 
     Ok(tokens)
 }
