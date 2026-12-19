@@ -1,4 +1,4 @@
-use crate::serde::xml::{XmlContainers, XmlLayout, XmlRelationships, XmlVariables};
+use crate::serde::xml::{XmlContainers, XmlLayout, XmlRelationships, XmlVariable, XmlVariables};
 use crate::utils::clone_into_vec;
 use crate::{BmaLayout, BmaModel, BmaNetwork};
 use serde::{Deserialize, Serialize};
@@ -65,9 +65,25 @@ impl XmlBmaModel {
 
 impl From<BmaModel> for XmlBmaModel {
     fn from(model: BmaModel) -> Self {
+        // The XML format stores the functional and the layout information of a
+        // variable together, so the export has to merge the two lists. A variable
+        // without a layout entry keeps the default layout values (defect B5: the
+        // export used to drop every layout entry — type, position, container, cell —
+        // because it converted the network variables alone).
+        let variables = model
+            .network
+            .variables
+            .iter()
+            .map(|variable| match model.layout.find_variable(variable.id) {
+                Some(layout_variable) => {
+                    XmlVariable::from((variable.clone(), layout_variable.clone()))
+                }
+                None => XmlVariable::from(variable.clone()),
+            })
+            .collect();
         XmlBmaModel {
             variables: XmlVariables {
-                variable: clone_into_vec(&model.network.variables),
+                variable: variables,
             },
             relationships: XmlRelationships {
                 relationship: clone_into_vec(&model.network.relationships),
@@ -75,7 +91,12 @@ impl From<BmaModel> for XmlBmaModel {
             id: String::new(),
             name: model.network.name.clone(),
             description: model.layout.description.clone(),
-            layout: Some(model.layout.clone().into()),
+            // The `Layout` element carries the zoom level and the pan position, which
+            // the JSON format does not model at all. Writing it unconditionally turned
+            // "no zoom/pan" into "zoom 0, pan (0, 0)" on the way back (defect B5), so
+            // it is written only when the model actually has one of the two.
+            layout: (model.layout.zoom_level.is_some() || model.layout.pan.is_some())
+                .then(|| model.layout.clone().into()),
             containers: Some(XmlContainers {
                 container: clone_into_vec(&model.layout.containers),
             }),

@@ -1,3 +1,5 @@
+pub(crate) mod xml_report;
+
 // The `.aeon` conversions need `biodivine-lib-param-bn` (feature `param-bn`).
 #[cfg(feature = "param-bn")]
 pub(crate) mod from_aeon;

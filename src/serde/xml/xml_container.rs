@@ -1,5 +1,5 @@
 use crate::BmaLayoutContainer;
-use crate::utils::{decimal_or_default, f64_or_default};
+use crate::serde::decimal::XmlDecimal;
 use serde::{Deserialize, Serialize};
 
 /// Structure to deserialize XML info about container.
@@ -13,9 +13,9 @@ pub(crate) struct XmlContainer {
     #[serde(default, rename = "@Name", alias = "Name")]
     pub name: String,
     #[serde(rename = "PositionX")]
-    pub position_x: f64,
+    pub position_x: XmlDecimal,
     #[serde(rename = "PositionY")]
-    pub position_y: f64,
+    pub position_y: XmlDecimal,
     #[serde(rename = "Size")]
     pub size: u32,
 }
@@ -25,8 +25,8 @@ impl From<BmaLayoutContainer> for XmlContainer {
         XmlContainer {
             id: value.id,
             name: value.name.clone(),
-            position_x: f64_or_default(value.position.0),
-            position_y: f64_or_default(value.position.1),
+            position_x: XmlDecimal(value.position.0),
+            position_y: XmlDecimal(value.position.1),
             size: value.size,
         }
     }
@@ -38,10 +38,7 @@ impl From<XmlContainer> for BmaLayoutContainer {
             id: value.id,
             name: value.name.clone(),
             size: value.size,
-            position: (
-                decimal_or_default(value.position_x),
-                decimal_or_default(value.position_y),
-            ),
+            position: (value.position_x.0, value.position_y.0),
         }
     }
 }

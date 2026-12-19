@@ -12,6 +12,7 @@ pub(crate) mod serde;
 /// Structures and utilities for parsing/evaluating update functions.
 pub mod update_function;
 
+pub use crate::model::bma_model::xml_report::XmlExpressivenessIssue;
 pub use crate::model::bma_model::{BmaModel, BmaModelError};
 pub use crate::model::bma_network::{BmaNetwork, BmaNetworkError};
 pub use crate::model::bma_relationship::{BmaRelationship, BmaRelationshipError, RelationshipType};

@@ -1,4 +1,4 @@
-use num_traits::{FromPrimitive, ToPrimitive};
+use num_traits::FromPrimitive;
 use rust_decimal::Decimal;
 
 /// Make a trimmed copy of the provided `&str`.
@@ -14,11 +14,6 @@ pub fn take_if_not_blank(value: &str) -> Option<String> {
 /// Clone the contents of the given slice into a new vector while performing type conversion.
 pub fn clone_into_vec<A: Clone + Into<B>, B>(data: &[A]) -> Vec<B> {
     data.iter().cloned().map(Into::into).collect()
-}
-
-/// Convert [`Decimal`] to `f64`, or `0.0` if the conversion fails.
-pub fn f64_or_default(rational: Decimal) -> f64 {
-    rational.to_f64().unwrap_or_default()
 }
 
 /// Convert `f64` to [`Decimal`], or `0.0` if the conversion fails.

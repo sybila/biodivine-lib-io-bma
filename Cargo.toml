@@ -59,3 +59,5 @@ rust_decimal = { version = "1.37", features = ["macros"] }
 
 [dev-dependencies]
 test-generator = "0.3"
+# The B5 round-trip tests build models with exact coordinates.
+rust_decimal = "1.37"

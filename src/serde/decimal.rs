@@ -83,3 +83,27 @@ mod tests {
         assert_ne!(long.0, Decimal::default());
     }
 }
+
+/// A `Decimal` for the XML side: XML values are strings, so this serializes to the
+/// exact decimal text and deserializes from it, without the `f64` detour that made
+/// the JSON coordinates unstable (defect B4) and would make the XML coordinates
+/// unstable in the same way (defect B5).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct XmlDecimal(pub(crate) Decimal);
+
+impl serde::Serialize for XmlDecimal {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0.to_string())
+    }
+}
+
+impl<'de> Deserialize<'de> for XmlDecimal {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        let text = text.trim();
+        let decimal = std::str::FromStr::from_str(text).unwrap_or_else(|_| {
+            crate::utils::decimal_or_default(text.parse::<f64>().unwrap_or_default())
+        });
+        Ok(XmlDecimal(decimal))
+    }
+}
