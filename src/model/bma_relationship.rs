@@ -1,5 +1,6 @@
 use crate::utils::is_unique_id;
 use crate::{BmaNetwork, BmaVariable, ContextualValidation, ErrorReporter};
+#[cfg(feature = "param-bn")]
 use biodivine_lib_param_bn::Monotonicity;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
@@ -160,6 +161,9 @@ impl<'de> Deserialize<'de> for RelationshipType {
     }
 }
 
+/// Conversion to the monotonicity of a `biodivine-lib-param-bn` regulation.
+/// Available with the `param-bn` feature.
+#[cfg(feature = "param-bn")]
 impl TryFrom<RelationshipType> for Monotonicity {
     type Error = ();
 
@@ -172,6 +176,9 @@ impl TryFrom<RelationshipType> for Monotonicity {
     }
 }
 
+/// Conversion from the monotonicity of a `biodivine-lib-param-bn` regulation.
+/// Available with the `param-bn` feature.
+#[cfg(feature = "param-bn")]
 impl From<Monotonicity> for RelationshipType {
     fn from(val: Monotonicity) -> Self {
         match val {
@@ -184,8 +191,7 @@ impl From<Monotonicity> for RelationshipType {
 #[cfg(test)]
 mod tests {
     use crate::model::bma_relationship::BmaRelationshipError;
-    use crate::{BmaNetwork, BmaRelationship, BmaVariable, ContextualValidation, RelationshipType};
-    use biodivine_lib_param_bn::Monotonicity;
+    use crate::{BmaNetwork, BmaRelationship, BmaVariable, ContextualValidation};
 
     #[test]
     fn variable_getters() {
@@ -203,7 +209,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "param-bn")]
     fn relationship_conversions() {
+        use crate::RelationshipType;
+        use biodivine_lib_param_bn::Monotonicity;
         assert_eq!(
             Monotonicity::try_from(RelationshipType::Activator).unwrap(),
             Monotonicity::Activation

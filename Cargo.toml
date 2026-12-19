@@ -10,7 +10,14 @@ readme = "README.md"
 keywords = ["boolean-network", "BMA", "systems-biology"]
 categories = ["science", "simulation"]
 license = "MIT"
-rust-version = "1.88.0"
+rust-version = "1.95"
+
+[features]
+default = ["param-bn"]
+# The conversions to and from `biodivine-lib-param-bn`'s `BooleanNetwork` (the `.aeon`
+# text format) live behind this feature, so the crate can be built and used for the
+# BMA JSON/XML formats alone.
+param-bn = ["dep:biodivine-lib-param-bn"]
 
 [lib]
 name = "biodivine_lib_io_bma"
@@ -18,23 +25,27 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "load-json"
+required-features = ["param-bn"]
 path = "src/bin/load_json.rs"
 
 [[bin]]
 name = "load-xml"
+required-features = ["param-bn"]
 path = "src/bin/load_xml.rs"
 
 [[bin]]
 name = "aeon_to_bma"
+required-features = ["param-bn"]
 path = "src/bin/aeon_to_bma.rs"
 
 [[bin]]
 name = "bma_to_aeon"
+required-features = ["param-bn"]
 path = "src/bin/bma_to_aeon.rs"
 
 [dependencies]
 biodivine-lib-bdd = ">=0.6.2, <1.0.0"
-biodivine-lib-param-bn = ">=0.7.2, <1.0.0"
+biodivine-lib-param-bn = { version = ">=0.7.2, <1.0.0", optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_with = "3.16"

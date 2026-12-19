@@ -6,7 +6,6 @@ pub(crate) mod quote_num;
 #[cfg(test)]
 mod tests {
     use crate::{BmaModel, Validation};
-    use biodivine_lib_param_bn::BooleanNetwork;
     use std::collections::HashMap;
 
     fn xml_model_error_count() -> HashMap<&'static str, usize> {
@@ -217,7 +216,9 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "param-bn")]
     fn aeon_to_xml() {
+        use biodivine_lib_param_bn::BooleanNetwork;
         let network = BooleanNetwork::try_from_file("./models/test.aeon").unwrap();
         let model = BmaModel::try_from(&network).unwrap();
 
@@ -232,7 +233,9 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "param-bn")]
     fn aeon_to_json() {
+        use biodivine_lib_param_bn::BooleanNetwork;
         let network = BooleanNetwork::try_from_file("./models/test.aeon").unwrap();
         let model = BmaModel::try_from(&network).unwrap();
 

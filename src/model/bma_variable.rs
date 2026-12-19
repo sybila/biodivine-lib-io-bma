@@ -118,9 +118,12 @@ impl BmaVariable {
     /// Create a string identifier that contains the variable ID, variable name (if set) and
     /// given level in a human-readable format.
     ///
+    /// Only used by the `.aeon` conversion, so it is available with the `param-bn` feature.
+    ///
     /// # Panics
     /// The given `level` must be valid in the range of this variable.
     #[must_use]
+    #[cfg(feature = "param-bn")]
     pub(crate) fn mk_level_identifier(&self, level: u32) -> String {
         assert!(level >= self.range.0 && level <= self.range.1);
         if self.name.is_empty() {
@@ -136,9 +139,11 @@ impl BmaVariable {
     }
 }
 
+#[cfg(feature = "param-bn")]
 const NOT_IN_VAR_NAME: [char; 11] = ['!', '&', '|', '^', '=', '<', '>', '(', ')', '?', ':'];
 
 /// Make sure a name is safe for use with lib-bdd and lib-param-bn
+#[cfg(feature = "param-bn")]
 fn sanitize_name(name: &str) -> String {
     name.chars()
         .map(|it| {
