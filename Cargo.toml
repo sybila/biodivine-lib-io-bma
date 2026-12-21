@@ -1,3 +1,13 @@
+[workspace]
+members = [".", "biodivine-lib-io-bma-py-sys"]
+# A bare cargo command at the repository root keeps selecting the library package alone: the
+# gates of `scripts/verify.sh` (and everything in the Makefile) run exactly what they ran
+# before the Python wrapper crate joined the repository, and a root build never unifies the
+# wrapper's feature selection with the library's defaults. The wrapper crate is built, linted
+# and tested through its own `-p biodivine-lib-io-bma-py-sys` gates, which select only its
+# graph — and that graph holds this library with its default features off.
+default-members = ["."]
+
 [package]
 name = "biodivine-lib-io-bma"
 version = "0.2.0"
