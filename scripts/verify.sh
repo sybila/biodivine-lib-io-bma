@@ -21,6 +21,12 @@
 #     conversion with the one of `biodivine-lib-io-logical` (a dev-dependency) on every valid
 #     state of every JSON model of the repository's model set; it runs with `BMA_MODELS_REQUIRE=1`
 #     set, so missing model data fails the gate instead of skipping it.
+#   * the last section runs the gates of the Python wrapper crate
+#     (`biodivine-lib-io-bma-py-sys`), each selecting only that package: the wrapper's own
+#     dependency on this library has its default features off, and the gates assert that its
+#     package graph holds no `biodivine-lib-param-bn`. A workspace-wide invocation is not an
+#     assertion of that: the resolver unifies the root package's default features into any
+#     build that selects it, which is what the library's own gates above do.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -74,6 +80,21 @@ run cargo "+$MSRV" test --no-run
 
 # --- documentation ------------------------------------------------------------------------------
 run env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+
+# --- the Python wrapper crate --------------------------------------------------------------------
+# The wrapper is a workspace member whose dependency on this library has its default features
+# off, so its own graph never sees `param-bn`. Every gate below selects only that package: a
+# workspace-wide invocation would unify the root package's default features (and with them
+# `param-bn`) into the build, which is expected for the library's own gates and is not what
+# these gates assert.
+run cargo clippy -p biodivine-lib-io-bma-py-sys --all-targets -- -D warnings
+run cargo test -p biodivine-lib-io-bma-py-sys
+# The assertion the wrapper's design rests on: its package graph holds no `param-bn`, neither
+# as a package nor as a feature.
+run bash -c '! cargo tree -p biodivine-lib-io-bma-py-sys | grep -q biodivine-lib-param-bn'
+run bash -c '! cargo tree -p biodivine-lib-io-bma-py-sys -e features | grep -q param-bn'
+run cargo "+$MSRV" check -p biodivine-lib-io-bma-py-sys --all-targets
+run env RUSTDOCFLAGS="-D warnings" cargo doc -p biodivine-lib-io-bma-py-sys --no-deps
 
 printf '\n=== summary\n'
 if [ "$failures" -eq 0 ]; then

@@ -16,13 +16,24 @@ It is a format crate of the Biodivine model I/O programme. It depends on
 `biodivine-lib-param-bn` (behind the `param-bn` feature) and nothing else from Biodivine;
 `biodivine-lib-io-logical` depends on it. It does not depend on `biodivine-lib-io-core`.
 
+The repository is a Cargo workspace with two members: this library (the root package) and
+`biodivine-lib-io-bma-py-sys`, the thin PyO3 wrapper of the library that the `biodivine-py`
+repository links into its Python extension. Bare cargo commands at the repository root select
+the library alone (`default-members`); the wrapper is built, linted and tested through its own
+`-p biodivine-lib-io-bma-py-sys` gates, and its dependency on this library has its default
+features off — `biodivine-lib-param-bn` must never enter the wrapper's dependency graph, which
+the verify script asserts.
+
 ## Commands
 
 - `make verify` runs every gate: format check, Clippy with warnings denied (default features,
   no default features, all features), the test suite in both feature configurations, a real
-  build with the minimum supported Rust version (1.95), and rustdoc with warnings denied.
-  It must pass before a change is committed.
-- `make build`, `make test`, `make lint`, `make docs` run single gates.
+  build with the minimum supported Rust version (1.95), rustdoc with warnings denied, and the
+  gates of the Python wrapper crate (Clippy, tests, the `param-bn`-absence assertions on the
+  wrapper's package graph, its MSRV build and its rustdoc). It must pass before a change is
+  committed.
+- `make build`, `make test`, `make lint`, `make docs` run single gates; `make verify-py-sys`
+  runs the wrapper crate's gates alone.
 - The tests read the model files under `models/`, which the repository tracks. They need no
   environment variable and no network.
 
@@ -44,6 +55,10 @@ It is a format crate of the Biodivine model I/O programme. It depends on
   conversions explicit.
 - Numbers that came from a file travel as exact decimals (`serde::decimal`), never through
   `f64` — the `f64 <-> Decimal` conversions are not inverses and break round trips.
+- The wrapper crate mirrors this library's public API with its default features off, and does
+  not wrap the deprecated surface (the reporters, `get_regulators`, `get_max_var_level`). A
+  change to the public API updates the wrapper in the same commit; its gates are part of
+  `make verify`.
 - Deeply nested update functions are a diagnostic, never a stack overflow: the formula
   parser refuses nesting beyond `MAX_FORMULA_NESTING_DEPTH` and parses deep formulas on a
   dedicated large-stack thread. Keep any new recursive code path on that formula under the
