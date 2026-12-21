@@ -14,10 +14,9 @@ use std::collections::BTreeMap;
 /// The Boolean network MUST NOT contain parameters in any of its update functions,
 /// explicit or implicit. Only fully specified BNs can be converted into BMA format.
 ///
-/// All monotonic regulations are carried over as they are. For each regulation with
-/// unspecified monotonicity, both positive and negative regulations are added.
-/// This may have some side effects, since BMA does not natively support
-/// non-monotonic regulations.
+/// All monotonic regulations are carried over as they are. A regulation with unspecified
+/// monotonicity becomes an activation, because BMA does not natively support non-monotonic
+/// regulations. The update functions are not affected by this.
 ///
 /// Information about the observability of regulations is lost (but this should have
 /// no effect on fully specified BNs anyway).
@@ -135,6 +134,7 @@ mod tests {
     use crate::BmaModel;
     use crate::RelationshipType;
     use biodivine_lib_param_bn::BooleanNetwork;
+    use std::collections::BTreeMap;
     use test_generator::test_resources;
 
     #[test]
@@ -234,6 +234,31 @@ mod tests {
         assert_eq!(rel_2.source(), 1); // B -> A
         assert_eq!(rel_2.target(), 0);
         assert_eq!(rel_2.relationship_type(), RelationshipType::Activator);
+    }
+
+    /// Every binary operator converts, and the result has the truth table of the original.
+    #[test]
+    fn test_from_bn_binary_operators() {
+        for (operator, expected) in [
+            ("&", [0, 0, 0, 1]),
+            ("|", [0, 1, 1, 1]),
+            ("^", [0, 1, 1, 0]),
+            ("<=>", [1, 0, 0, 1]),
+            ("=>", [1, 1, 0, 1]),
+        ] {
+            let aeon_model = format!("A -?? C\nB -?? C\n$A: true\n$B: true\n$C: A {operator} B");
+            let bn = BooleanNetwork::try_from(aeon_model.as_str()).unwrap();
+            let model = BmaModel::try_from(&bn).unwrap();
+            let id = |name: &str| {
+                let variables = model.network().variables();
+                variables.iter().find(|it| it.name() == name).unwrap().id()
+            };
+            let actual = [(0, 0), (0, 1), (1, 0), (1, 1)].map(|(a, b)| {
+                let valuation = BTreeMap::from([(id("A"), a), (id("B"), b)]);
+                model.network().evaluate(id("C"), &valuation).unwrap()
+            });
+            assert_eq!(actual, expected, "operator {operator}");
+        }
     }
 
     #[test]

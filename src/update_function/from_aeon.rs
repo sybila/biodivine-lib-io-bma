@@ -35,8 +35,7 @@ impl BmaUpdateFunction {
     /// Recursively converts the [`FnUpdate`] Boolean formula into a corresponding [`BmaFnUpdate`]
     /// real-number expression.
     ///
-    /// Precondition: The `fn_update` object cannot contain parameters and must be AND-OR
-    /// normalized.
+    /// Precondition: The `fn_update` object cannot contain parameters.
     pub(crate) fn try_from_fn_update_rec(fn_update: &FnUpdate) -> BmaUpdateFunction {
         match fn_update {
             FnUpdate::Const(val) => BmaUpdateFunction::mk_constant(i32::from(*val)),
@@ -47,9 +46,7 @@ impl BmaUpdateFunction {
             }
             FnUpdate::Not(child) => {
                 // NOT: map !A to (1 - A)
-                let child_expr = Self::try_from_fn_update_rec(child);
-                let one_node = BmaUpdateFunction::mk_constant(1);
-                BmaUpdateFunction::mk_arithmetic(Minus, &one_node, &child_expr)
+                negate(&Self::try_from_fn_update_rec(child))
             }
             FnUpdate::Binary(op, left, right) => {
                 let left_expr = Self::try_from_fn_update_rec(left);
@@ -77,11 +74,25 @@ impl BmaUpdateFunction {
                     BinaryOp::Or => {
                         BmaUpdateFunction::mk_aggregation(Max, &[left_expr, right_expr])
                     }
+                    // IMP: map A => B to max(1 - A, B)
+                    BinaryOp::Imp => {
+                        BmaUpdateFunction::mk_aggregation(Max, &[negate(&left_expr), right_expr])
+                    }
                     // XOR: map A ^ B to min(max(A, B), max(1 - A, 1 - B))
-                    BinaryOp::Xor | BinaryOp::Iff | BinaryOp::Imp => {
-                        panic!(
-                            "Precondition violated: `FnUpdate` cannot contain xor/iff/imp operators."
-                        )
+                    BinaryOp::Xor => {
+                        let negated = [negate(&left_expr), negate(&right_expr)];
+                        let some_true =
+                            BmaUpdateFunction::mk_aggregation(Max, &[left_expr, right_expr]);
+                        let some_false = BmaUpdateFunction::mk_aggregation(Max, &negated);
+                        BmaUpdateFunction::mk_aggregation(Min, &[some_true, some_false])
+                    }
+                    // IFF: map A <=> B to max(min(A, B), min(1 - A, 1 - B))
+                    BinaryOp::Iff => {
+                        let negated = [negate(&left_expr), negate(&right_expr)];
+                        let both_true =
+                            BmaUpdateFunction::mk_aggregation(Min, &[left_expr, right_expr]);
+                        let both_false = BmaUpdateFunction::mk_aggregation(Min, &negated);
+                        BmaUpdateFunction::mk_aggregation(Max, &[both_true, both_false])
                     }
                 }
             }
@@ -90,4 +101,10 @@ impl BmaUpdateFunction {
             }
         }
     }
+}
+
+/// Negation of an expression with values in `[0,1]`: maps `A` to `(1 - A)`.
+fn negate(expression: &BmaUpdateFunction) -> BmaUpdateFunction {
+    let one = BmaUpdateFunction::mk_constant(1);
+    BmaUpdateFunction::mk_arithmetic(Minus, &one, expression)
 }
