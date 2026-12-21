@@ -16,8 +16,9 @@
 //! model whose layout holds an entry per variable; the network part is always equal. The JSON
 //! round trip is exact. [`BmaModel::xml_expressiveness_issues`] reports the parts of a model the
 //! XML format cannot express (a layout description, a layout name that differs from the
-//! network name, metadata keys XML does not know); an empty result means the XML round trip
-//! gives back an equal model.
+//! network name, metadata keys XML does not know). An empty result means nothing else is
+//! lost — the one loss the list does not cover is the layout entries the round trip
+//! fabricates for variables that had none.
 #![warn(clippy::pedantic)]
 // On top of the pedantic configuration, we do turn off these checks.
 #![allow(clippy::missing_errors_doc)]

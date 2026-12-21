@@ -74,12 +74,13 @@ impl Display for XmlExpressivenessIssue {
 
 impl BmaModel {
     /// The parts of this model that `to_xml_string` followed by `from_xml_string`
-    /// cannot preserve, each with its value (defect B5's "report the rest").
+    /// cannot preserve, each with its value.
     ///
     /// The order is deterministic: the issues of the layout variables come first,
     /// in the order of [`crate::BmaLayout::variables`], and the metadata keys
-    /// last, in sorted order. An empty result means the XML round trip gives
-    /// back an equal model.
+    /// last, in sorted order. An empty result means nothing else is lost; the
+    /// layout entries the round trip fabricates for variables that had none are
+    /// the one loss this list does not cover (see the crate documentation).
     #[must_use]
     pub fn xml_expressiveness_issues(&self) -> Vec<XmlExpressivenessIssue> {
         let mut issues = Vec::new();
