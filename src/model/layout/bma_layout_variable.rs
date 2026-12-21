@@ -303,7 +303,7 @@ mod tests {
         let layout =
             BmaLayout::from_parts(vec![l_var.clone()], Vec::new(), String::new(), None, None);
 
-        BmaModel::from_parts(network, layout, BTreeMap::default())
+        BmaModel::new(network, layout, BTreeMap::default())
     }
 
     #[test]

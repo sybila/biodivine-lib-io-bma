@@ -31,7 +31,7 @@ mod tests {
     pub fn and_model() -> BmaModel {
         let expression = BmaUpdateFunction::try_from("var(1) * var(2)").unwrap();
 
-        BmaModel::from_parts(
+        BmaModel::new(
             BmaNetwork::from_parts(
                 String::new(),
                 vec![
@@ -55,7 +55,7 @@ mod tests {
         let expression =
             BmaUpdateFunction::try_from("var(1) + (1 - min((var(2) + var(3)), 1))").unwrap();
 
-        BmaModel::from_parts(
+        BmaModel::new(
             BmaNetwork::from_parts(
                 String::new(),
                 vec![

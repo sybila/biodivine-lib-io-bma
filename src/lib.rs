@@ -40,7 +40,7 @@ pub use crate::model::bma_model::xml_report::XmlExpressivenessIssue;
 pub use crate::model::bma_model::{BmaFormatError, BmaModel, BmaModelError};
 pub use crate::model::bma_network::{BmaNetwork, BmaNetworkError};
 pub use crate::model::bma_relationship::{BmaRelationship, BmaRelationshipError, RelationshipType};
-pub use crate::model::bma_variable::{BmaVariable, BmaVariableError, Formula};
+pub use crate::model::bma_variable::{BmaVariable, BmaVariableError, Formula, RegulatorErrorType};
 pub use crate::model::layout::bma_layout::{BmaLayout, BmaLayoutError};
 pub use crate::model::layout::bma_layout_container::{BmaLayoutContainer, BmaLayoutContainerError};
 pub use crate::model::layout::bma_layout_variable::{

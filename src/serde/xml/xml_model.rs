@@ -136,6 +136,6 @@ impl From<XmlBmaModel> for BmaModel {
             metadata.insert("modified_date".to_string(), modified_date.clone());
         }
 
-        BmaModel::from_parts(network, layout, metadata)
+        BmaModel::new(network, layout, metadata)
     }
 }

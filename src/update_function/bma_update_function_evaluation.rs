@@ -8,7 +8,7 @@ use num_traits::Zero;
 use rust_decimal::Decimal;
 use rust_decimal::RoundingStrategy::MidpointAwayFromZero;
 use std::cmp::{max, min};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A function table is a vector of tuples, where each tuple contains a variable valuation
 /// and output value. Variable valuation is a mapping of variable IDs to their values. In theory,
@@ -296,10 +296,10 @@ impl BmaVariable {
 }
 
 impl BmaUpdateFunction {
-    /// Collect all variable IDs used in this BMA function expression.
+    /// Collect all variable IDs used in this BMA function expression, in increasing order.
     #[must_use]
-    pub fn collect_variables(&self) -> HashSet<u32> {
-        fn collect_rec(function: &BmaUpdateFunction, result: &mut HashSet<u32>) {
+    pub fn collect_variables(&self) -> BTreeSet<u32> {
+        fn collect_rec(function: &BmaUpdateFunction, result: &mut BTreeSet<u32>) {
             match &function.as_data() {
                 Terminal(Literal::Var(var_id)) => {
                     result.insert(*var_id);
@@ -318,7 +318,7 @@ impl BmaUpdateFunction {
             }
         }
 
-        let mut result = HashSet::new();
+        let mut result = BTreeSet::new();
         collect_rec(self, &mut result);
         result
     }
@@ -480,7 +480,7 @@ mod tests {
     use crate::update_function::expression_parser::parse_bma_formula;
     use crate::update_function::tests::{and_model, complex_model};
     use crate::update_function::{BmaUpdateFunction, FunctionTable};
-    use std::collections::{BTreeMap, HashSet};
+    use std::collections::{BTreeMap, BTreeSet};
 
     /// Utility method for quickly building decimals.
     fn d(x: u32) -> BmaDecimal {
@@ -498,16 +498,16 @@ mod tests {
         // this one references all three variables by IDs
         let expression =
             parse_bma_formula("var(1) + (1 - min((var(2) + var(3)), 1))", &vars).unwrap();
-        assert_eq!(expression.collect_variables(), HashSet::from([1, 2, 3]));
+        assert_eq!(expression.collect_variables(), BTreeSet::from([1, 2, 3]));
 
         // this one references all three variables by names
         let expression =
             parse_bma_formula("var(a) + (1 - min((var(b) + var(c)), 1))", &vars).unwrap();
-        assert_eq!(expression.collect_variables(), HashSet::from([1, 2, 3]));
+        assert_eq!(expression.collect_variables(), BTreeSet::from([1, 2, 3]));
 
         // this one only references two variables
         let expression = parse_bma_formula("(1 - min((var(b) + var(c)), 1))", &vars).unwrap();
-        assert_eq!(expression.collect_variables(), HashSet::from([2, 3]));
+        assert_eq!(expression.collect_variables(), BTreeSet::from([2, 3]));
     }
 
     #[test]

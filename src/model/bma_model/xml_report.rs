@@ -125,8 +125,7 @@ mod tests {
 
     #[test]
     fn b5_issues_are_reported_for_every_kind_of_loss() {
-        let mut model =
-            BmaModel::from_parts(simple_network(), simple_layout(), BTreeMap::default());
+        let mut model = BmaModel::new(simple_network(), simple_layout(), BTreeMap::default());
         // `simple_network`/`simple_layout` pair variables 0 and 3; give variable 0 a
         // layout description and a layout name that differs from its network name.
         let entry = model.layout_mut().variable_mut(0).expect("the entry");
@@ -170,8 +169,7 @@ mod tests {
 
     #[test]
     fn b5_clean_model_reports_nothing() {
-        let model =
-            BmaModel::from_parts(simple_network(), BmaLayout::default(), BTreeMap::default());
+        let model = BmaModel::new(simple_network(), BmaLayout::default(), BTreeMap::default());
         assert_eq!(
             model.xml_expressiveness_issues(),
             Vec::<XmlExpressivenessIssue>::new()

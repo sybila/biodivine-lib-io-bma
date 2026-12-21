@@ -245,8 +245,7 @@ mod tests {
     #[test]
     fn default_layout_is_valid() {
         let layout = BmaLayout::default();
-        let model =
-            BmaModel::from_parts(BmaNetwork::default(), layout.clone(), BTreeMap::default());
+        let model = BmaModel::new(BmaNetwork::default(), layout.clone(), BTreeMap::default());
         assert!(layout.validate(&model).is_ok());
     }
 
@@ -254,14 +253,14 @@ mod tests {
     fn simple_layout_is_valid() {
         let network = simple_network();
         let layout = simple_layout();
-        let model = BmaModel::from_parts(network, layout.clone(), BTreeMap::default());
+        let model = BmaModel::new(network, layout.clone(), BTreeMap::default());
         assert!(layout.validate(&model).is_ok());
     }
 
     #[test]
     fn description_empty() {
         let layout = BmaLayout::default();
-        let model = BmaModel::from_parts(simple_network(), layout.clone(), BTreeMap::default());
+        let model = BmaModel::new(simple_network(), layout.clone(), BTreeMap::default());
         assert!(layout.validate(&model).is_ok());
     }
 }

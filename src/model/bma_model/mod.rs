@@ -81,7 +81,7 @@ impl BmaModel {
         self.layout = layout;
     }
 
-    /// The metadata of the model, in the order it was read (the map is ordered).
+    /// The metadata of the model, sorted by key.
     #[must_use]
     pub fn metadata(&self) -> &BTreeMap<String, String> {
         &self.metadata
@@ -95,20 +95,6 @@ impl BmaModel {
     /// Replaces the metadata of the model.
     pub fn set_metadata(&mut self, metadata: BTreeMap<String, String>) {
         self.metadata = metadata;
-    }
-
-    /// Builds the model from its parts, for the file readers and the crate's own tests.
-    #[must_use]
-    pub fn from_parts(
-        network: BmaNetwork,
-        layout: BmaLayout,
-        metadata: BTreeMap<String, String>,
-    ) -> Self {
-        BmaModel {
-            network,
-            layout,
-            metadata,
-        }
     }
 
     /// Convert the `BmaModel` into a BMA compatible JSON string.
@@ -260,7 +246,7 @@ mod tests {
 
     #[test]
     fn complex_error_example() {
-        let model = BmaModel::from_parts(
+        let model = BmaModel::new(
             BmaNetwork::from_parts(
                 String::default(),
                 vec![
@@ -347,7 +333,7 @@ mod tests {
         network
             .add_relationship(BmaRelationship::new_activator(11, 3, 2))
             .unwrap();
-        let model = BmaModel::from_parts(network, BmaLayout::default(), BTreeMap::default());
+        let model = BmaModel::new(network, BmaLayout::default(), BTreeMap::default());
 
         let regulators: HashSet<u32> = model.network.regulators(2, &Some(Activator)).collect();
         assert_eq!(regulators, HashSet::from_iter(vec![3]));
