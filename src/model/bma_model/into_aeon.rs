@@ -1,6 +1,6 @@
-use crate::update_function::FunctionTable;
+use crate::BooleanNetworkConversionError;
+use crate::update_function::{EvaluationError, FunctionTable};
 use crate::{BmaModel, BmaVariable};
-use anyhow::anyhow;
 use biodivine_lib_bdd::{
     Bdd, BddPartialValuation, BddVariable, BddVariableSet, BddVariableSetBuilder,
 };
@@ -103,7 +103,7 @@ fn cast_id(bdd_variable: BddVariable) -> VariableId {
 /// sanitization is not invertible for the replaced characters, but the BMA variable id kept
 /// in the name still identifies the source variable.
 impl TryFrom<&BmaModel> for BooleanNetwork {
-    type Error = anyhow::Error;
+    type Error = BooleanNetworkConversionError;
 
     fn try_from(model: &BmaModel) -> Result<Self, Self::Error> {
         let context = SymbolicContext::try_from(model)?;
@@ -112,7 +112,7 @@ impl TryFrom<&BmaModel> for BooleanNetwork {
 }
 
 impl TryFrom<BmaModel> for BooleanNetwork {
-    type Error = anyhow::Error;
+    type Error = BooleanNetworkConversionError;
 
     fn try_from(value: BmaModel) -> Result<Self, Self::Error> {
         BooleanNetwork::try_from(&value)
@@ -120,7 +120,7 @@ impl TryFrom<BmaModel> for BooleanNetwork {
 }
 
 impl TryFrom<&SymbolicContext> for BooleanNetwork {
-    type Error = anyhow::Error;
+    type Error = BooleanNetworkConversionError;
 
     fn try_from(value: &SymbolicContext) -> Result<Self, Self::Error> {
         let rg = RegulatoryGraph::try_from(value)?;
@@ -137,7 +137,7 @@ impl TryFrom<&SymbolicContext> for BooleanNetwork {
                 let level_zero_bdd = &update.0[0].1;
                 let is_true = !level_zero_bdd.is_true();
                 bn.set_update_function(cast_id(bdd_var), Some(FnUpdate::Const(is_true)))
-                    .map_err(|e| anyhow!("Generated invalid update function: {e}"))?;
+                    .map_err(BooleanNetworkConversionError::invalid_network)?;
 
                 continue;
             }
@@ -211,24 +211,24 @@ impl TryFrom<&SymbolicContext> for BooleanNetwork {
                 };
 
                 bn.set_update_function(level_var, Some(level_fn))
-                    .map_err(|e| anyhow!("Generated invalid update function: {e}"))?;
+                    .map_err(BooleanNetworkConversionError::invalid_network)?;
             }
         }
 
         bn.infer_valid_graph()
-            .map_err(|e| anyhow!("Cannot normalize graph: {e}"))
+            .map_err(BooleanNetworkConversionError::invalid_network)
     }
 }
 
 impl TryFrom<&SymbolicContext> for RegulatoryGraph {
-    type Error = anyhow::Error;
+    type Error = BooleanNetworkConversionError;
 
     fn try_from(value: &SymbolicContext) -> Result<Self, Self::Error> {
         /// A helper method to make sure a regulation exists in a graph.
         fn ensure_regulation(
             rg: &mut RegulatoryGraph,
             edge: (BddVariable, BddVariable),
-        ) -> Result<(), anyhow::Error> {
+        ) -> Result<(), BooleanNetworkConversionError> {
             let (regulator, target) = (cast_id(edge.0), cast_id(edge.1));
             if rg.find_regulation(regulator, target).is_none() {
                 rg.add_raw_regulation(Regulation {
@@ -237,7 +237,7 @@ impl TryFrom<&SymbolicContext> for RegulatoryGraph {
                     observable: true,
                     monotonicity: None,
                 })
-                .map_err(|e| anyhow!("{e}"))
+                .map_err(BooleanNetworkConversionError::invalid_network)
             } else {
                 Ok(())
             }
@@ -281,7 +281,7 @@ impl TryFrom<&SymbolicContext> for RegulatoryGraph {
 }
 
 impl TryFrom<&BmaModel> for SymbolicContext {
-    type Error = anyhow::Error;
+    type Error = BooleanNetworkConversionError;
 
     fn try_from(model: &BmaModel) -> Result<Self, Self::Error> {
         // First, prepare the BDD context by declaring all symbolic variables.
@@ -333,7 +333,7 @@ impl TryFrom<&BmaModel> for SymbolicContext {
                     SymbolicUpdateFunction(vec![(0, t), (const_level, f)])
                 }
             } else {
-                SymbolicUpdateFunction::for_bma_function(&bdd_ctx, &variables, var.range, &table)?
+                SymbolicUpdateFunction::for_bma_function(&bdd_ctx, &variables, var, &table)?
             };
 
             variable_and_function.push((var.clone(), symbolic_update));
@@ -386,16 +386,20 @@ impl SymbolicUpdateFunction {
     /// Build a symbolic update function representation based on:
     ///  - A prepared BDD context.
     ///  - List of system variables describing the encoding.
-    ///  - Expected variable range (in case some output levels do not appear
-    ///    in the function explicitly)
+    ///  - The updated variable, which defines the expected range (in case some output
+    ///    levels do not appear in the function explicitly)
     ///  - The actual function table.
     pub fn for_bma_function(
         bdd_ctx: &BddVariableSet,
         variables: &[SymbolicVariable],
-        range: (u32, u32),
+        target: &SymbolicVariable,
         function: &FunctionTable,
-    ) -> anyhow::Result<SymbolicUpdateFunction> {
-        let (min_level, max_level) = range;
+    ) -> Result<SymbolicUpdateFunction, BooleanNetworkConversionError> {
+        let (min_level, max_level) = target.range;
+        let invalid_table = |reason: String| BooleanNetworkConversionError::InvalidFunctionTable {
+            var_id: target.id,
+            reason,
+        };
 
         // Build a DNF representation for each level based on each input-output pair.
 
@@ -413,16 +417,16 @@ impl SymbolicUpdateFunction {
         for (input, output) in function {
             // If this is violated, there is something very wrong with the function table.
             if *output < min_level || *output > max_level {
-                return Err(anyhow!(
-                    "Output level {output} outside of expected range [{min_level}..={max_level}]"
-                ));
+                return Err(invalid_table(format!(
+                    "the output level {output} is outside of the range [{min_level}..={max_level}]"
+                )));
             }
 
             // Write all input variable values into the valuation.
             let mut input_valuation = BddPartialValuation::empty();
             for (var_id, var_level) in input {
                 let Some(var_ref) = var_id_map.get(var_id) else {
-                    return Err(anyhow!("Function table uses unknown variable `{var_id}`"));
+                    return Err(EvaluationError::UnknownVariable { var_id: *var_id }.into());
                 };
                 var_ref.write_symbolic_level(&mut input_valuation, *var_level);
             }
@@ -445,8 +449,8 @@ impl SymbolicUpdateFunction {
             .fold(bdd_ctx.mk_false(), |a, (_, b)| a.or(b));
 
         if !all_valuations.is_true() {
-            return Err(anyhow!(
-                "Function table does not cover every possible input."
+            return Err(invalid_table(
+                "it does not cover every possible input".to_string(),
             ));
         }
 
@@ -458,9 +462,9 @@ impl SymbolicUpdateFunction {
                 }
 
                 if !bdd_a.and(bdd_b).is_false() {
-                    return Err(anyhow!(
-                        "Function levels {l_a} and {l_b} are not exclusive."
-                    ));
+                    return Err(invalid_table(format!(
+                        "the conditions of the levels {l_a} and {l_b} overlap"
+                    )));
                 }
             }
         }
@@ -472,7 +476,6 @@ impl SymbolicUpdateFunction {
 #[cfg(test)]
 mod tests {
     use crate::BmaModel;
-    use anyhow::anyhow;
     use biodivine_lib_param_bn::symbolic_async_graph::SymbolicAsyncGraph;
     use biodivine_lib_param_bn::trap_spaces::{SymbolicSpaceContext, TrapSpaces};
     use biodivine_lib_param_bn::{BooleanNetwork, Space};
@@ -710,8 +713,7 @@ mod tests {
     #[test]
     fn test_to_bn_simple() {
         let bma_model = get_simple_test_model();
-        let result_bn = BooleanNetwork::try_from(&bma_model)
-            .and_then(|it| it.infer_valid_graph().map_err(|e| anyhow!(e)));
+        let result_bn = BooleanNetwork::try_from(&bma_model);
 
         let bn_str = r"
         v1_a_b1 -| v2_b_b1
@@ -728,8 +730,7 @@ mod tests {
     #[test]
     fn test_to_bn() {
         let bma_model = get_test_model();
-        let result_bn = BooleanNetwork::try_from(&bma_model)
-            .and_then(|it| it.infer_valid_graph().map_err(|e| anyhow!(e)));
+        let result_bn = BooleanNetwork::try_from(&bma_model);
 
         let bn_str = r"
         v1_a_b1 -| v2_b_b1

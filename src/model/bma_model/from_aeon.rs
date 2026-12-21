@@ -1,10 +1,10 @@
 use crate::BmaDecimal;
+use crate::BooleanNetworkConversionError;
 use crate::update_function::BmaUpdateFunction;
 use crate::{
     BmaLayout, BmaLayoutContainer, BmaLayoutVariable, BmaModel, BmaNetwork, BmaRelationship,
     BmaVariable, RelationshipType,
 };
-use anyhow::anyhow;
 use biodivine_lib_param_bn::BooleanNetwork;
 use biodivine_lib_param_bn::Monotonicity::Inhibition;
 use std::collections::BTreeMap;
@@ -21,28 +21,24 @@ use std::collections::BTreeMap;
 /// Information about the observability of regulations is lost (but this should have
 /// no effect on fully specified BNs anyway).
 impl TryFrom<&BooleanNetwork> for BmaModel {
-    type Error = anyhow::Error;
+    type Error = BooleanNetworkConversionError;
 
     fn try_from(network: &BooleanNetwork) -> Result<Self, Self::Error> {
         if network.num_parameters() > 0 {
-            let parameter_names = network
+            let names = network
                 .parameters()
-                .map(|p| network.get_parameter(p).get_name())
+                .map(|p| network.get_parameter(p).get_name().clone())
                 .collect::<Vec<_>>();
-            return Err(anyhow!(
-                "Cannot transform Boolean network with explicit parameters (`{parameter_names:?}`)"
-            ));
+            return Err(BooleanNetworkConversionError::ExplicitParameters { names });
         }
 
         if network.num_implicit_parameters() > 0 {
-            let parameter_names = network
+            let variables = network
                 .implicit_parameters()
                 .into_iter()
-                .map(|v| network.get_variable_name(v))
+                .map(|v| network.get_variable_name(v).clone())
                 .collect::<Vec<_>>();
-            return Err(anyhow!(
-                "Cannot transform Boolean network with implicit parameters (`{parameter_names:?}`)"
-            ));
+            return Err(BooleanNetworkConversionError::ImplicitParameters { variables });
         }
 
         // Transform variables and update functions
@@ -132,6 +128,7 @@ impl TryFrom<&BooleanNetwork> for BmaModel {
 #[cfg(test)]
 mod tests {
     use crate::BmaModel;
+    use crate::BooleanNetworkConversionError;
     use crate::RelationshipType;
     use biodivine_lib_param_bn::BooleanNetwork;
     use std::collections::BTreeMap;
@@ -269,8 +266,20 @@ mod tests {
         ";
         let bn = BooleanNetwork::try_from(aeon_model).unwrap();
 
-        let result = BmaModel::try_from(&bn);
-        assert!(result.is_err());
+        assert_eq!(
+            BmaModel::try_from(&bn).unwrap_err(),
+            BooleanNetworkConversionError::ExplicitParameters {
+                names: vec!["f".to_string()]
+            }
+        );
+
+        let bn = BooleanNetwork::try_from("A -> B\n$B: A").unwrap();
+        assert_eq!(
+            BmaModel::try_from(&bn).unwrap_err(),
+            BooleanNetworkConversionError::ImplicitParameters {
+                variables: vec!["A".to_string()]
+            }
+        );
     }
 
     #[test_resources("models/bbm-inputs-true/*.aeon")]

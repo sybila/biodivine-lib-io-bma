@@ -16,7 +16,6 @@ fn main() {
 
     // Convert BmaModel to BooleanNetwork
     let bn = BooleanNetwork::try_from(&bma_model)
-        .and_then(|bn| bn.infer_valid_graph().map_err(|e| anyhow::anyhow!("{}", e)))
         .expect("Failed to convert BMA model to BooleanNetwork");
 
     // Output as AEON format (BooleanNetwork implements Display)

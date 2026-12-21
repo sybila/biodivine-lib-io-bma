@@ -1,8 +1,8 @@
+use crate::BooleanNetworkConversionError;
 use crate::update_function::AggregateFn::{Max, Min};
 use crate::update_function::BmaUpdateFunction;
 use crate::update_function::expression_enums::ArithOp;
 use ArithOp::Minus;
-use anyhow::anyhow;
 use biodivine_lib_param_bn::{BinaryOp, FnUpdate};
 
 impl BmaUpdateFunction {
@@ -19,12 +19,17 @@ impl BmaUpdateFunction {
     ///  range, even though BMA will truncate values for us. This ensures the update logic
     ///  is translated faithfully.
     ///
-    /// The update function cannot contain any parameters.
-    pub fn try_from_fn_update(fn_update: &FnUpdate) -> anyhow::Result<Self> {
+    /// # Errors
+    ///
+    /// Returns [`BooleanNetworkConversionError::ParametrizedFunction`] when the function contains parameters
+    /// (uninterpreted functions).
+    pub fn try_from_fn_update(fn_update: &FnUpdate) -> Result<Self, BooleanNetworkConversionError> {
         // Update functions with function symbols are not allowed
         let parameters = fn_update.collect_parameters();
         if !parameters.is_empty() {
-            return Err(anyhow!("Found unsupported parameters {parameters:?}"));
+            return Err(BooleanNetworkConversionError::ParametrizedFunction {
+                count: parameters.len(),
+            });
         }
 
         Ok(Self::try_from_fn_update_rec(
