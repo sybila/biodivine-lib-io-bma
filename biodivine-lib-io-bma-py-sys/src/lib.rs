@@ -74,6 +74,8 @@ use pyo3::types::PyModule;
 /// The extension of the `biodivine-py` repository calls this once per module; the module's
 /// Python name is `biodivine_sys.io_bma`.
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    // The version of the library the wrappers wrap, as every submodule of the extension reports.
+    module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     errors::register(module)?;
     module.add_class::<PyBmaModel>()?;
     module.add_class::<PyBmaNetwork>()?;
