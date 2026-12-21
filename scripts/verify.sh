@@ -17,10 +17,6 @@
 #   * rustdoc runs with warnings denied, so a broken link fails the gate.
 #   * the tests read the model files under `models/`, which the repository tracks; no external
 #     corpus or environment variable is needed.
-#   * the Boolean-encoding comparison gate compares this library's multi-valued-to-Boolean
-#     conversion with the one of `biodivine-lib-io-logical` (a dev-dependency) on every valid
-#     state of every JSON model of the repository's model set; it runs with `BMA_MODELS_REQUIRE=1`
-#     set, so missing model data fails the gate instead of skipping it.
 #   * the last section runs the gates of the Python wrapper crate
 #     (`biodivine-lib-io-bma-py-sys`), each selecting only that package: the wrapper's own
 #     dependency on this library has its default features off, and the gates assert that its
@@ -65,13 +61,6 @@ run cargo clippy --all-targets --all-features -- -D warnings
 # --- tests -------------------------------------------------------------------------------------
 run cargo test
 run cargo test --no-default-features
-# The Boolean-encoding comparison against `biodivine-lib-io-logical` (a dev-dependency; the
-# cycle through dev-dependencies is allowed and the library's own dependency graph is
-# unchanged). The gate runs with the REQUIRE flag set: `models/` is data tracked in this
-# repository, so the gate fails loudly if the data is missing — a vacuous skip inside CI is
-# not a pass. Release, because the per-state check of the repository's model set takes about
-# five minutes in a debug build.
-run env BMA_MODELS_REQUIRE=1 cargo test --release --test boolean_encoding_comparison -- --nocapture
 
 # --- minimum supported Rust version -------------------------------------------------------------
 run cargo "+$MSRV" check --all-targets

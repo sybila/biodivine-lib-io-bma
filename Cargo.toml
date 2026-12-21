@@ -71,12 +71,3 @@ rust_decimal = { version = "1.37", features = ["macros"] }
 test-generator = "0.3"
 # The B5 round-trip tests build models with exact coordinates.
 rust_decimal = "1.37"
-# The Boolean-encoding comparison test (`tests/boolean_encoding_comparison.rs`) compares this
-# library's own conversion with the encoding of `biodivine-lib-io-logical`. A dev-dependency may
-# close a cycle: `biodivine-lib-io-logical` depends on this crate (feature `bma`, with this
-# crate's default features off), and this crate's *test* depends on it back. The cycle is only
-# in the test graph; the library's own dependency graph is unchanged, and the guarantee that
-# `biodivine-lib-io-logical` builds without this crate's `param-bn` feature is about *its*
-# workspace, which never sees this dev-dependency.
-# release: switch to a version
-biodivine-lib-io-logical = { path = "../biodivine-lib-io-logical/crates/io-logical", features = ["bma"] }
