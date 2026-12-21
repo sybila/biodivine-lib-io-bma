@@ -67,7 +67,7 @@ impl From<BmaModel> for XmlBmaModel {
     fn from(model: BmaModel) -> Self {
         // The XML format stores the functional and the layout information of a
         // variable together, so the export has to merge the two lists. A variable
-        // without a layout entry keeps the default layout values (defect B5: the
+        // without a layout entry keeps the default layout values (the
         // export used to drop every layout entry — type, position, container, cell —
         // because it converted the network variables alone).
         let variables = model
@@ -95,7 +95,7 @@ impl From<BmaModel> for XmlBmaModel {
             description: model.layout().description().to_owned(),
             // The `Layout` element carries the zoom level and the pan position, which
             // the JSON format does not model at all. Writing it unconditionally turned
-            // "no zoom/pan" into "zoom 0, pan (0, 0)" on the way back (defect B5), so
+            // "no zoom/pan" into "zoom 0, pan (0, 0)" on the way back, so
             // it is written only when the model actually has one of the two.
             layout: (model.layout().zoom_level().is_some() || model.layout().pan().is_some())
                 .then(|| model.layout().clone().into()),

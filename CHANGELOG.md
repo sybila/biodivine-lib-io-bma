@@ -2,10 +2,27 @@
 
 ## 0.2.0
 
-The API pass of the workspace's library guidelines: the model types are encapsulated, the
-errors carry data, and the decimal numbers of the layout travel through a crate type. These
-are breaking changes; no release was cut from the `feat/repair` branch between 0.1.5 and this
-version, so the breakages land at once instead of through a deprecation cycle.
+Several bugs are fixed, and the API is cleaned up: the model types are encapsulated, the
+errors carry data, and layout numbers and most errors no longer use types of other libraries.
+
+Fixes:
+
+- Converting a `BooleanNetwork` that contains `^`, `<=>` or `=>` no longer panics.
+- The variable names of an exported `.aeon` model are always valid, so the model can be read
+  back. Names such as `IL-2` or `p53.act` were written unchanged before.
+- Deeply nested update functions are an error instead of a stack overflow.
+- The JSON round trip is exact, including the layout coordinates.
+- The XML round trip keeps everything that XML can express, and
+  `BmaModel::xml_expressiveness_issues` reports the rest.
+- The order of the metadata, of the regulators and of the validation errors no longer changes
+  between runs.
+
+Other additions:
+
+- The feature `param-bn` (on by default) can be turned off to drop the dependency on
+  `biodivine-lib-param-bn`.
+- `RegulatorErrorType` is exported, so that every `BmaVariableError` can be matched.
+- The minimum supported Rust version is 1.95.
 
 Breaking changes:
 
@@ -32,6 +49,11 @@ Breaking changes:
   and `evaluate_raw`. `rust_decimal` no longer appears in a public signature.
 - **`evaluate`, `build_function_table` and `evaluate_raw` return `EvaluationError`** instead of
   `anyhow::Error`; every variant carries its data (the variable id, the value, the formula).
+- **The conversions between `BmaModel` and `BooleanNetwork`, and
+  `BmaUpdateFunction::try_from_fn_update`, return `BooleanNetworkConversionError`** instead of
+  `anyhow::Error`.
+- **`BmaUpdateFunction::collect_variables` returns a `BTreeSet`** instead of a `HashSet`.
+- **The metadata of a model is a `BTreeMap`** instead of a `HashMap`.
 - **`to_json_string`/`from_json_string`/`to_json_string_pretty`/`to_xml_string`/
   `from_xml_string` return `BmaFormatError`** instead of `serde_json::Error` and
   `serde_xml_rs::Error`.
@@ -41,11 +63,4 @@ Breaking changes:
 - **`VecReporter` and `ReporterWrapper` are deprecated**: the reporters are an implementation
   detail of `Validation::validate`.
 
-Not changes: the two file formats, the validation rules, the evaluation arithmetic, the
-`param-bn` feature and its conversions.
-
-## 0.1.5
-
-The defect repairs of the workspace's BMA goals (B1–B6): clippy clean, valid `.aeon` export
-names, no stack overflow on nested parentheses, the JSON round trip exact, the XML round trip
-reported, deterministic metadata order.
+The two file formats, the validation rules and the evaluation arithmetic are unchanged.

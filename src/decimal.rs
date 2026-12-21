@@ -30,7 +30,7 @@ impl BmaDecimal {
     /// The decimal from its text, when the text is a decimal number.
     ///
     /// Not the [`std::str::FromStr`] trait on purpose: the trait's error type would have to
-    /// carry the decimal library's own error, which 5.2 keeps out of public signatures; an
+    /// carry the decimal library's own error, which would make that library part of this API; an
     /// `Option` says everything a caller can act on here.
     #[allow(clippy::should_implement_trait)]
     #[must_use]

@@ -6,7 +6,7 @@ use std::str::FromStr;
 /// value, and deserializes from a JSON number (or a quoted number) as that exact
 /// decimal, without going through `f64`.
 ///
-/// This exists for the layout coordinates (defect B4). They used to travel
+/// This exists for the layout coordinates. They used to travel
 /// `f64 -> Decimal::from_f64 -> Decimal::to_f64 -> f64` on every round trip, and
 /// `Decimal::from_f64` trims the value to about 16 significant digits — a heuristic
 /// that is not the inverse of `Decimal::to_f64`. Reading, writing and reading again
@@ -59,7 +59,7 @@ mod tests {
     #[test]
     fn json_decimal_round_trips_exactly() {
         // A coordinate with 17 significant digits — the shape that broke the old
-        // `f64` round trip (defect B4).
+        // `f64` round trip.
         let json = "283.57984357092943";
         let value: JsonDecimal = serde_json::from_str(json).unwrap();
         assert_eq!(value.0, Decimal::from_str("283.57984357092943").unwrap());
@@ -86,8 +86,8 @@ mod tests {
 
 /// A `Decimal` for the XML side: XML values are strings, so this serializes to the
 /// exact decimal text and deserializes from it, without the `f64` detour that made
-/// the JSON coordinates unstable (defect B4) and would make the XML coordinates
-/// unstable in the same way (defect B5).
+/// the JSON coordinates unstable and would make the XML coordinates
+/// unstable in the same way.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct XmlDecimal(pub(crate) Decimal);
 

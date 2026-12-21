@@ -7,7 +7,7 @@ use BmaTokenData::{Aggregate, Atomic, Binary, TokenList, Unary};
 /// have. The tokenizer and the parser are recursive descent, so their stack use grows
 /// with this depth; beyond the limit the formula is refused with a diagnostic instead
 /// of risking a stack overflow, which in Rust aborts the whole process and cannot be
-/// caught. (Defect B3, the `.bnet`/param-bn D19 class.)
+/// caught.
 ///
 /// The limit is far above anything a hand-written BMA formula reaches — the deepest
 /// formula among the repository's 52 models nests 7 levels — and far below what the
@@ -63,8 +63,8 @@ fn parse_inline(
 /// some weird format differences between different variants, and a variable can be referenced
 /// by either its ID or its name. We convert everything to IDs for easier processing.
 ///
-/// Formulas that nest groups deeper than [`MAX_FORMULA_NESTING_DEPTH`] are an error
-/// (defect B3). Formulas that are deep or long but within the limit are parsed on a
+/// Formulas that nest groups deeper than [`MAX_FORMULA_NESTING_DEPTH`] are an error.
+/// Formulas that are deep or long but within the limit are parsed on a
 /// dedicated thread with a large stack, because the recursive tokenizer and parser
 /// would otherwise overflow the caller's stack — a stack overflow aborts the process
 /// and cannot be caught.

@@ -163,8 +163,6 @@ impl BmaVariable {
         self.formula.replace(formula)
     }
 
-    /// Builds a variable from its parts, for the file readers (which keep an unreadable
-    /// formula) and the crate's own tests.
     /// Builds a variable from its parts. The formula may be in the invalid state a file read
     /// produces ([`Formula::Invalid`]); a variable built by hand uses [`BmaVariable::new`].
     #[must_use]
@@ -249,7 +247,7 @@ impl BmaVariable {
 /// (as implemented by `biodivine-lib-param-bn`) only knows identifiers matching
 /// `[a-zA-Z0-9_]+`; every other character — spaces, `-`, `+`, `.`, `/`, `?`,
 /// operator symbols, non-ASCII letters — has to be replaced when a BMA variable
-/// name is written into generated `.aeon` text (defect B2).
+/// name is written into generated `.aeon` text.
 #[cfg(feature = "param-bn")]
 fn is_valid_name_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'

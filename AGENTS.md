@@ -12,7 +12,7 @@ feature — converting to and from `biodivine-lib-param-bn`'s `BooleanNetwork` (
 ecosystem): `BmaModel -> BooleanNetwork` binarizes multi-valued variables one level per
 Boolean bit, `BooleanNetwork -> BmaModel` goes the other way.
 
-It is a format crate of the Biodivine model I/O programme. It depends on
+It is one of the Biodivine model format libraries. It depends on
 `biodivine-lib-param-bn` (behind the `param-bn` feature) and nothing else from Biodivine;
 `biodivine-lib-io-logical` depends on it. It does not depend on `biodivine-lib-io-core`.
 
@@ -66,11 +66,9 @@ the verify script asserts.
 
 ## API guidelines
 
-The programme's API rules (the ones that apply to this crate):
+The API rules shared by the Biodivine model format libraries:
 
-- Fields of public types stay private where the type is constructed through functions;
-  `BmaModel`'s fields are public for historical reasons — do not add new public fields to
-  types built through constructors.
+- Fields of public types are private, with getters and edit methods.
 - No `bool` parameter in a public function; use an enum or an options struct. Options
   structs implement `Default`, are `#[non_exhaustive]` and have `with_*` methods.
 - Getters have no `get_` prefix; `to_*` borrows, `into_*` consumes.
