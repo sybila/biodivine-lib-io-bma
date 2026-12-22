@@ -2,8 +2,6 @@
 # `register(module)` function and linked into the Python extension of the `biodivine-py`
 # repository, where the idiomatic Python module (`biodivine.io_bma`) lives.
 #
-# The wrapper mirrors the library without its `param-bn` feature.
-#
 # A change to the public Rust API usually needs a matching change to the wrappers here and to
 # the Python package.
 [package]
@@ -22,10 +20,8 @@ name = "biodivine_lib_io_bma_py_sys"
 path = "src/lib.rs"
 
 [dependencies]
-# The wrapped library, with its default features off: the wrapper does not expose the
-# conversions to `biodivine-lib-param-bn`, so the Python extension does not have to build it.
 # release: switch to a version
-biodivine-lib-io-bma = { path = "..", default-features = false }
+biodivine-lib-io-bma = { path = ".." }
 pyo3 = { version = "0.29", features = ["macros"] }
 
 [dev-dependencies]

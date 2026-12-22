@@ -1,13 +1,5 @@
-#[cfg(feature = "param-bn")]
-pub(crate) mod conversion_error;
 pub(crate) mod format_error;
 pub(crate) mod xml_report;
-
-// The `.aeon` conversions need `biodivine-lib-param-bn` (feature `param-bn`).
-#[cfg(feature = "param-bn")]
-pub(crate) mod from_aeon;
-#[cfg(feature = "param-bn")]
-pub(crate) mod into_aeon;
 
 use crate::BmaFormatError;
 use crate::serde::json::JsonBmaModel;

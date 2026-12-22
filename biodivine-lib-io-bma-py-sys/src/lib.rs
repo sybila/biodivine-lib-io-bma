@@ -2,9 +2,7 @@
 //!
 //! One Python class per public Rust item of `biodivine-lib-io-bma`, exposed through
 //! [`register`], which the Python extension of the `biodivine-py` repository calls to build
-//! its `biodivine_sys.io_bma` module. The wrappers mirror the library **without** its
-//! `param-bn` feature: the conversions to `biodivine-lib-param-bn` are not reachable from
-//! Python through this crate.
+//! its `biodivine_sys.io_bma` module.
 //!
 //! What the wrappers cover:
 //!

@@ -7,9 +7,6 @@ mod bma_update_function_evaluation;
 mod expression_default_builder;
 mod expression_parser;
 mod expression_token;
-// Converts a `biodivine-lib-param-bn` `FnUpdate`; needs the `param-bn` feature.
-#[cfg(feature = "param-bn")]
-mod from_aeon;
 
 pub use bma_update_function::BmaUpdateFunction;
 pub use expression_enums::{AggregateFn, ArithOp, Literal, UnaryFn};

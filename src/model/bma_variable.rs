@@ -218,54 +218,6 @@ impl BmaVariable {
     pub fn try_get_update_function(&self) -> Option<&BmaUpdateFunction> {
         self.formula.as_ref().and_then(|formula| formula.as_valid())
     }
-
-    /// Create a string identifier that contains the variable ID, variable name (if set) and
-    /// given level in a human-readable format.
-    ///
-    /// Only used by the `.aeon` conversion, so it is available with the `param-bn` feature.
-    ///
-    /// # Panics
-    /// The given `level` must be valid in the range of this variable.
-    #[must_use]
-    #[cfg(feature = "param-bn")]
-    pub(crate) fn mk_level_identifier(&self, level: u32) -> String {
-        assert!(level >= self.range.0 && level <= self.range.1);
-        if self.name.is_empty() {
-            format!("v{}_b{}", self.id, level)
-        } else {
-            format!(
-                "v{}_{}_b{}",
-                self.id,
-                sanitize_name(self.name.as_str()),
-                level
-            )
-        }
-    }
-}
-
-/// The characters an `.aeon` identifier may contain. The `.aeon` text format
-/// (as implemented by `biodivine-lib-param-bn`) only knows identifiers matching
-/// `[a-zA-Z0-9_]+`; every other character — spaces, `-`, `+`, `.`, `/`, `?`,
-/// operator symbols, non-ASCII letters — has to be replaced when a BMA variable
-/// name is written into generated `.aeon` text.
-#[cfg(feature = "param-bn")]
-fn is_valid_name_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_'
-}
-
-/// Make sure a name is safe for use with lib-bdd and lib-param-bn: every character
-/// outside the `.aeon` identifier vocabulary becomes `_`. The replacement is
-/// injective within one variable — the generated identifier also carries the
-/// variable id and the level (`v{id}_{name}_b{level}`), and the id is unique per
-/// variable — so two different variables (or two different levels of one variable)
-/// never produce the same name. The mapping is not invertible for characters that
-/// were replaced (several source characters share `_`), but the variable id in the
-/// generated name still identifies the source variable.
-#[cfg(feature = "param-bn")]
-fn sanitize_name(name: &str) -> String {
-    name.chars()
-        .map(|it| if is_valid_name_char(it) { it } else { '_' })
-        .collect::<String>()
 }
 
 /// The default [`BmaVariable`] is Boolean, with no name or formula.

@@ -6,30 +6,24 @@ Guide for agents and contributors working in this repository.
 
 `biodivine-lib-io-bma` is a Rust library for the **BMA model format**: reading and writing
 models in the BMA JSON and XML serializations (`BmaModel` — a `BmaNetwork` of variables and
-relationships, a `BmaLayout` with positions, and metadata), parsing and evaluating the BMA
-arithmetic update functions (`BmaUpdateFunction`), and — with the default-on `param-bn`
-feature — converting to and from `biodivine-lib-param-bn`'s `BooleanNetwork` (the `.aeon`
-ecosystem): `BmaModel -> BooleanNetwork` binarizes multi-valued variables one level per
-Boolean bit, `BooleanNetwork -> BmaModel` goes the other way.
+relationships, a `BmaLayout` with positions, and metadata), and parsing and evaluating the BMA
+arithmetic update functions (`BmaUpdateFunction`).
 
-It is one of the Biodivine model format libraries. It depends on
-`biodivine-lib-param-bn` (behind the `param-bn` feature) and nothing else from Biodivine;
-`biodivine-lib-io-logical` depends on it. It does not depend on `biodivine-lib-io-core`.
+It is one of the Biodivine model format libraries, and it does not depend on any other Biodivine
+library. Conversions to other formats, including the binarization of multi-valued models, belong
+to `biodivine-lib-io-logical`, which depends on this library.
 
 The repository is a Cargo workspace with two members: this library (the root package) and
 `biodivine-lib-io-bma-py-sys`, the thin PyO3 wrapper of the library that the `biodivine-py`
 repository links into its Python extension. Bare cargo commands at the repository root select
 the library alone (`default-members`); the wrapper is built, linted and tested through its own
-`-p biodivine-lib-io-bma-py-sys` gates, and its dependency on this library has its default
-features off, because the Python extension does not need `biodivine-lib-param-bn`.
+`-p biodivine-lib-io-bma-py-sys` gates.
 
 ## Commands
 
-- `make verify` runs every gate: format check, Clippy with warnings denied (default features,
-  no default features, all features), the test suite in both feature configurations, a real
-  build with the minimum supported Rust version (1.95), rustdoc with warnings denied, and the
-  gates of the Python wrapper crate (Clippy, tests, its MSRV build and its rustdoc). It must pass before a change is
-  committed.
+- `make verify` runs every gate: format check, Clippy with warnings denied, the test suite, a
+  real build with the minimum supported Rust version (1.95), rustdoc with warnings denied, and
+  the same gates for the Python wrapper crate. It must pass before a change is committed.
 - `make build`, `make test`, `make lint`, `make docs` run single gates; `make verify-py-sys`
   runs the wrapper crate's gates alone.
 - The tests read the model files under `models/`, which the repository tracks. They need no
@@ -41,10 +35,6 @@ features off, because the Python extension does not need `biodivine-lib-param-bn
 - `models/` holds the repository's own sample models. Do not commit new model files from
   external corpora; tests that need them read a directory from an environment variable and
   skip when it is unset.
-- The `param-bn` feature is on by default and may gate API, but the crate must keep building
-  and testing without it (`cargo tree --no-default-features` must contain no
-  `biodivine-lib-param-bn`). The four binaries in `src/bin/` need the feature
-  (`required-features`).
 - Dependencies point one way: this crate never depends on `biodivine-lib-io-logical` or on
   any other format crate. New dependencies need a reason in the commit message, and the
   build must work offline.
@@ -53,8 +43,8 @@ features off, because the Python extension does not need `biodivine-lib-param-bn
   conversions explicit.
 - Numbers that came from a file travel as exact decimals (`serde::decimal`), never through
   `f64` — the `f64 <-> Decimal` conversions are not inverses and break round trips.
-- The wrapper crate mirrors this library's public API with its default features off, and does
-  not wrap the deprecated surface (the reporters, `get_regulators`, `get_max_var_level`). A
+- The wrapper crate mirrors this library's public API, and does not
+  wrap the deprecated surface (the reporters, `get_regulators`, `get_max_var_level`). A
   change to the public API updates the wrapper in the same commit; its gates are part of
   `make verify`.
 - Deeply nested update functions are a diagnostic, never a stack overflow: the formula
@@ -72,8 +62,7 @@ The API rules shared by the Biodivine model format libraries:
   structs implement `Default`, are `#[non_exhaustive]` and have `with_*` methods.
 - Getters have no `get_` prefix; `to_*` borrows, `into_*` consumes.
 - Public types implement `Debug`, `Clone`, `PartialEq` (and `Eq`, `Hash` where possible) and
-  are `Send + Sync`. Third-party types do not appear in public signatures; the exceptions
-  are Biodivine's own types (`biodivine-lib-param-bn` behind the feature) and primitives.
+  are `Send + Sync`. Third-party types do not appear in public signatures.
 - Errors implement `Error`, `Send`, `Sync`, `'static` and carry data, not only text.
   Diagnostic messages say what is wrong, where, and what was expected.
 - A function that may panic is not public for input that comes from a file.

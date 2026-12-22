@@ -1,7 +1,5 @@
 use crate::utils::is_unique_id;
 use crate::{BmaNetwork, BmaVariable, ContextualValidation, ErrorReporter};
-#[cfg(feature = "param-bn")]
-use biodivine_lib_param_bn::Monotonicity;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
 
@@ -230,33 +228,6 @@ impl<'de> Deserialize<'de> for RelationshipType {
     }
 }
 
-/// Conversion to the monotonicity of a `biodivine-lib-param-bn` regulation.
-/// Available with the `param-bn` feature.
-#[cfg(feature = "param-bn")]
-impl TryFrom<RelationshipType> for Monotonicity {
-    type Error = ();
-
-    fn try_from(value: RelationshipType) -> Result<Self, Self::Error> {
-        match value {
-            RelationshipType::Activator => Ok(Monotonicity::Activation),
-            RelationshipType::Inhibitor => Ok(Monotonicity::Inhibition),
-            RelationshipType::Unknown(_value) => Err(()),
-        }
-    }
-}
-
-/// Conversion from the monotonicity of a `biodivine-lib-param-bn` regulation.
-/// Available with the `param-bn` feature.
-#[cfg(feature = "param-bn")]
-impl From<Monotonicity> for RelationshipType {
-    fn from(val: Monotonicity) -> Self {
-        match val {
-            Monotonicity::Activation => RelationshipType::Activator,
-            Monotonicity::Inhibition => RelationshipType::Inhibitor,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use crate::model::bma_relationship::BmaRelationshipError;
@@ -275,29 +246,6 @@ mod tests {
         assert_eq!(r1.find_target_variable(&network), Some(&v2));
         assert_eq!(r2.find_regulator_variable(&network), Some(&v2));
         assert_eq!(r2.find_target_variable(&network), None);
-    }
-
-    #[test]
-    #[cfg(feature = "param-bn")]
-    fn relationship_conversions() {
-        use crate::RelationshipType;
-        use biodivine_lib_param_bn::Monotonicity;
-        assert_eq!(
-            Monotonicity::try_from(RelationshipType::Activator).unwrap(),
-            Monotonicity::Activation
-        );
-        assert_eq!(
-            Monotonicity::try_from(RelationshipType::Inhibitor).unwrap(),
-            Monotonicity::Inhibition
-        );
-        assert_eq!(
-            RelationshipType::from(Monotonicity::Activation),
-            RelationshipType::Activator
-        );
-        assert_eq!(
-            RelationshipType::from(Monotonicity::Inhibition),
-            RelationshipType::Inhibitor
-        );
     }
 
     #[test]

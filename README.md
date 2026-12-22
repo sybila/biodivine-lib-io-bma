@@ -18,20 +18,13 @@ Currently supported features:
    - Invalid regulations and errors in regulation monotonicity;
    - Errors in function evaluation (division by zero, etc.).
  - Function evaluation, including the normalization process used by BMA.
- - Conversions between `BmaModel` and `biodivine-lib-param-bn::BooleanNetwork` (**including 
-   binarization of multivalued models**).
 
-## Cargo features
-
-- `param-bn` (on by default) — the conversions between `BmaModel` and
-  `biodivine-lib-param-bn::BooleanNetwork` (the `.aeon` ecosystem), including the
-  binarization of multi-valued models. Without it the crate still reads, writes,
-  validates and evaluates BMA models, and `biodivine-lib-param-bn` is not in the
-  dependency graph. The example binaries in `src/bin/` require this feature.
+Conversions between BMA and other model formats (such as `.aeon`), including the binarization of
+multi-valued models, are not a part of this library since version 0.2.0. They are the
+responsibility of [`biodivine-lib-io-logical`](https://github.com/sybila/biodivine-lib-io-logical).
 
 ## Building
 
 The crate builds on Rust 1.95 and newer. `make verify` runs every gate: format,
-Clippy with warnings denied (both feature configurations), the tests (both
-configurations), a real build with the minimum Rust version, and rustdoc with
-warnings denied. See `AGENTS.md` for the contribution rules.
+Clippy with warnings denied, the tests, a real build with the minimum Rust version, and rustdoc
+with warnings denied. See `AGENTS.md` for the contribution rules.

@@ -42,8 +42,6 @@ pub(crate) mod serde;
 pub mod update_function;
 
 pub use crate::decimal::BmaDecimal;
-#[cfg(feature = "param-bn")]
-pub use crate::model::bma_model::conversion_error::BooleanNetworkConversionError;
 pub use crate::model::bma_model::format_error::BmaFormatError;
 pub use crate::model::bma_model::xml_report::XmlExpressivenessIssue;
 pub use crate::model::bma_model::{BmaModel, BmaModelError};

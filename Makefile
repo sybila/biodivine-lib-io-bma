@@ -2,8 +2,8 @@
 .PHONY: help build test lint docs verify verify-py-sys
 
 help:
-	@echo "make build            build the crate (default features)"
-	@echo "make test             run the test suite (default and no-default features)"
+	@echo "make build            build the crate"
+	@echo "make test             run the test suite"
 	@echo "make lint             cargo fmt --check and cargo clippy (warnings denied)"
 	@echo "make docs             build rustdoc with warnings denied"
 	@echo "make verify           run every gate and print each command with its exit code"
@@ -14,13 +14,10 @@ build:
 
 test:
 	cargo test
-	cargo test --no-default-features
 
 lint:
 	cargo fmt --check
 	cargo clippy --all-targets -- -D warnings
-	cargo clippy --all-targets --no-default-features -- -D warnings
-	cargo clippy --all-targets --all-features -- -D warnings
 
 docs:
 	env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
@@ -28,8 +25,7 @@ docs:
 verify:
 	scripts/verify.sh
 
-# The wrapper crate's gates, each selecting only that package, so that this library is built
-# with its default features off, as the wrapper declares.
+# The wrapper crate's gates.
 verify-py-sys:
 	cargo clippy -p biodivine-lib-io-bma-py-sys --all-targets -- -D warnings
 	cargo test -p biodivine-lib-io-bma-py-sys

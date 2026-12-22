@@ -1,5 +1,4 @@
 use biodivine_lib_io_bma::BmaModel;
-use biodivine_lib_param_bn::BooleanNetwork;
 use std::fs::{read_dir, read_to_string};
 
 /// Iterate through all models and see if they are parse without error.
@@ -47,15 +46,4 @@ fn main() {
     test_parse_all_models_in_dir("models/json-repo/");
     test_parse_all_models_in_dir("models/json-export-from-repo/");
     test_parse_all_models_in_dir("models/json-export-from-tool/");
-
-    // 3) first, let's just check fully converting a small boolean example
-    let boolean_model_paths = vec!["models/json-repo/ionChannel.json"];
-    for model_path in boolean_model_paths {
-        println!("Processing selected boolean model {:?}:", model_path);
-        let json_data = read_to_string(model_path).expect("Unable to read file");
-        let bma_model =
-            BmaModel::from_json_string(&json_data).expect("JSON was not well-formatted");
-        let bn = BooleanNetwork::try_from(&bma_model).expect("Failed to convert to BN");
-        println!("Resulting BN:\n{bn}");
-    }
 }

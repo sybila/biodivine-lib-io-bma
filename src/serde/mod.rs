@@ -219,40 +219,6 @@ mod tests {
         }
     }
 
-    #[test]
-    #[cfg(feature = "param-bn")]
-    fn aeon_to_xml() {
-        use biodivine_lib_param_bn::BooleanNetwork;
-        let network = BooleanNetwork::try_from_file("./models/test.aeon").unwrap();
-        let model = BmaModel::try_from(&network).unwrap();
-
-        let model2 = BmaModel::from_xml_string(model.to_xml_string().unwrap().as_str()).unwrap();
-        let network2 = BooleanNetwork::try_from(model2).unwrap();
-
-        assert_eq!(network.num_vars(), network2.num_vars());
-        assert_eq!(
-            network.as_graph().regulations().count(),
-            network2.as_graph().regulations().count()
-        );
-    }
-
-    #[test]
-    #[cfg(feature = "param-bn")]
-    fn aeon_to_json() {
-        use biodivine_lib_param_bn::BooleanNetwork;
-        let network = BooleanNetwork::try_from_file("./models/test.aeon").unwrap();
-        let model = BmaModel::try_from(&network).unwrap();
-
-        let model2 = BmaModel::from_json_string(model.to_json_string().unwrap().as_str()).unwrap();
-        let network2 = BooleanNetwork::try_from(model2).unwrap();
-
-        assert_eq!(network.num_vars(), network2.num_vars());
-        assert_eq!(
-            network.as_graph().regulations().count(),
-            network2.as_graph().regulations().count()
-        );
-    }
-
     fn validate_model(path: &str, model: &BmaModel, expected: &HashMap<&'static str, usize>) {
         let errors = if let Err(errors) = model.validate() {
             println!("\tValidation errors: {}", errors.len());
