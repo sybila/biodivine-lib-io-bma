@@ -7,7 +7,6 @@ use crate::{
 use cancel_this::{Cancellable, is_cancelled};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
-use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// A layout describing positions and types of variables and containers.
@@ -111,13 +110,6 @@ impl BmaLayout {
     /// The raw edit side of the layout; see [`BmaLayout::variables_mut`].
     pub fn containers_mut(&mut self) -> &mut Vec<BmaLayoutContainer> {
         &mut self.containers
-    }
-
-    /// The variable entries by their id. When several entries share an id, the map holds the
-    /// first one, the same as [`BmaLayout::find_variable`].
-    pub(crate) fn variables_by_id(&self) -> BTreeMap<u32, &BmaLayoutVariable> {
-        // A later insertion replaces an earlier one, hence the reverse order.
-        self.variables.iter().rev().map(|v| (v.id(), v)).collect()
     }
 
     /// Adds a variable entry to the layout.

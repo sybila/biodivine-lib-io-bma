@@ -8,6 +8,9 @@ pub(crate) mod layout;
 mod editing_tests;
 
 #[cfg(test)]
+mod broken_model_tests;
+
+#[cfg(test)]
 mod tests {
     use crate::Decimal;
     use crate::{

@@ -580,6 +580,8 @@ impl PyBmaModel {
     /// each present when the kind holds it). An empty list means that the XML round trip loses no
     /// data; it still adds a default layout entry to every variable that has none, orders the
     /// entries by the variables of the network, and can change white space in a text.
+    ///
+    /// The report assumes that `validate` finds no errors in the model.
     fn xml_expressiveness_issues<'py>(
         &self,
         py: Python<'py>,
@@ -590,10 +592,6 @@ impl PyBmaModel {
         for issue in self.inner.xml_expressiveness_issues() {
             let entry = PyDict::new(py);
             match &issue {
-                XmlExpressivenessIssue::NetworkVariableDuplicate { variable_id } => {
-                    entry.set_item("kind", "network-variable-duplicate")?;
-                    entry.set_item("variable_id", *variable_id)?;
-                }
                 XmlExpressivenessIssue::LayoutVariableDescription {
                     variable_id,
                     description,
@@ -611,14 +609,6 @@ impl PyBmaModel {
                     entry.set_item("variable_id", *variable_id)?;
                     entry.set_item("kept_name", kept_name)?;
                     entry.set_item("dropped_name", dropped_name)?;
-                }
-                XmlExpressivenessIssue::LayoutVariableNotInNetwork { variable_id } => {
-                    entry.set_item("kind", "layout-variable-not-in-network")?;
-                    entry.set_item("variable_id", *variable_id)?;
-                }
-                XmlExpressivenessIssue::LayoutVariableDuplicate { variable_id } => {
-                    entry.set_item("kind", "layout-variable-duplicate")?;
-                    entry.set_item("variable_id", *variable_id)?;
                 }
                 XmlExpressivenessIssue::MetadataKey { key } => {
                     entry.set_item("kind", "metadata-key")?;

@@ -60,6 +60,10 @@ The API rules shared by the Biodivine model format libraries:
   `cancel_this::Cancelled` for the operations that can be cancelled.
 - Errors implement `Error`, `Send`, `Sync`, `'static` and carry data, not only text.
   Diagnostic messages say what is wrong, where, and what was expected.
+- Reading, writing, validation and the direct access to the parts of a model work on every model.
+  All other operations assume a model without validation errors: on a model with errors, they must
+  not panic, but their result is not specified. Do not add special cases for such models.
+  `broken_model_tests.rs` checks this on random models.
 - `validate` returns a list of all problems, in a deterministic order; an empty list means that
   there are none. The list is in a `Cancellable`, whose error only means that the validation was
   cancelled. Each problem has a stable kebab-case code, a severity, a message, and the

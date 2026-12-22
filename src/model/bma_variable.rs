@@ -389,6 +389,12 @@ impl ContextualValidation<BmaNetwork> for BmaVariable {
             });
         }
 
+        // The remaining checks look up the variable by its id, so they could test a different
+        // variable with the same id.
+        if !is_unique {
+            return Ok(errors);
+        }
+
         let mut regulators = Vec::from_iter(context.regulators(self.id, &None));
         regulators.sort_unstable();
 

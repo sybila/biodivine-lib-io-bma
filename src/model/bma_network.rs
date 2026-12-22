@@ -109,9 +109,6 @@ impl BmaNetwork {
     /// Returns [`BmaNetworkError::UnknownVariable`] when the network holds no variable with
     /// the id. The relationships that touch the variable go with it: a relationship between
     /// variables the network does not hold is not a model the format reads back.
-    ///
-    /// When several variables share the id, only the first one is removed, and the relationships
-    /// stay, because they can belong to the other variables.
     pub fn remove_variable(&mut self, id: u32) -> Result<BmaVariable, BmaNetworkError> {
         let position = self
             .variables
@@ -119,10 +116,8 @@ impl BmaNetwork {
             .position(|variable| variable.id() == id)
             .ok_or(BmaNetworkError::UnknownVariable { id })?;
         let variable = self.variables.remove(position);
-        if self.find_variable(id).is_none() {
-            self.relationships
-                .retain(|relationship| relationship.source() != id && relationship.target() != id);
-        }
+        self.relationships
+            .retain(|relationship| relationship.source() != id && relationship.target() != id);
         Ok(variable)
     }
 

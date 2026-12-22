@@ -64,23 +64,14 @@ assert io.BmaModel.from_xml_string(model.to_xml_string()) == model
 "#);
 }
 
-/// The report names layout entries that the XML format drops.
+/// XML cannot hold control characters, even when they are escaped.
 #[test]
-fn dropped_layout_entries_are_reported() {
+fn control_characters_are_refused_in_xml() {
     run(r#"
 model = io.BmaModel.from_json_string(
     '{"Model":{"Name":"","Variables":[{"Name":"a","Id":1,"RangeFrom":0,"RangeTo":1,"Formula":"1"}],"Relationships":[]}}'
 )
-entries = [io.BmaLayoutVariable(i, "a") for i in (1, 1, 5)]
-model.set_layout(io.BmaLayout.from_parts(entries, [], "", None, None))
-issues = [(issue["kind"], issue["variable_id"]) for issue in model.xml_expressiveness_issues()]
-assert issues == [("layout-variable-duplicate", 1), ("layout-variable-not-in-network", 5)], issues
-
-network = io.BmaNetwork([io.BmaVariable.new_boolean(1, name, None) for name in ("a", "b")], [])
-model.set_network(network)
-issue = model.xml_expressiveness_issues()[0]
-assert (issue["kind"], issue["variable_id"]) == ("network-variable-duplicate", 1), issue
-
+network = model.network
 network.set_name("a\x01")
 model.set_network(network)
 try:

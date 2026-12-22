@@ -68,7 +68,8 @@ impl From<BmaModel> for XmlBmaModel {
         // The XML format stores the functional and the layout information of a
         // variable together, so the export has to merge the two lists. A variable
         // without a layout entry keeps the default layout values.
-        let layout_variables = model.layout().variables_by_id();
+        let layout_variables = model.layout().variables().iter();
+        let layout_variables: BTreeMap<_, _> = layout_variables.map(|v| (v.id(), v)).collect();
         let variables = model
             .network()
             .variables()

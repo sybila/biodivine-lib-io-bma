@@ -62,6 +62,15 @@
 //!    [`Validation`] trait does, and it returns all problems as a list of [`BmaModelError`]. Each
 //!    of them has a stable [`code`](BmaModelError::code) and a [`Severity`].
 //!
+//! # Models with errors
+//!
+//! A file can contain a model that makes no sense, for example with two variables that have the same
+//! id. Such a model can still be read, written, validated, and repaired through direct access to
+//! its parts, such as [`BmaNetwork::variables_mut`]. All other operations assume that the
+//! validation finds no problem with [`Severity::Error`]. They do not panic on a model with errors,
+//! but their result does not have to be meaningful: an operation can use only the first of the two
+//! variables, for example. Validate a model from an unknown source before you use it.
+//!
 //! Conversions to other model formats are the responsibility of
 //! [`biodivine-lib-io-logical`](https://github.com/sybila/biodivine-lib-io-logical).
 #![warn(clippy::pedantic)]

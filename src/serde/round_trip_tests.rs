@@ -8,7 +8,7 @@ use crate::{
     BmaLayout, BmaLayoutVariable, BmaModel, BmaNetwork, BmaVariable, Decimal,
     XmlExpressivenessIssue,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 fn model_files() -> Vec<std::path::PathBuf> {
@@ -86,15 +86,10 @@ fn seventeen_digit_coordinates_survive_the_round_trip() {
 /// followed by the documented changes of the layout entries that are not reported. A difference
 /// that is neither stays in the result, so a comparison with the real round trip finds it.
 fn expected_after_xml(mut model: BmaModel) -> BmaModel {
-    let mut repeated = BTreeSet::new();
     for issue in model.xml_expressiveness_issues() {
         let entries = model.layout_mut().variables_mut();
-        // Changes that concern an existing entry apply to the first one with the given id.
         let first = |id: u32| entries.iter().position(|entry| entry.id() == id).unwrap();
         match issue {
-            XmlExpressivenessIssue::NetworkVariableDuplicate { variable_id } => {
-                repeated.insert(variable_id);
-            }
             XmlExpressivenessIssue::LayoutVariableDescription { variable_id, .. } => {
                 let index = first(variable_id);
                 entries[index].set_description("");
@@ -106,14 +101,6 @@ fn expected_after_xml(mut model: BmaModel) -> BmaModel {
             } => {
                 let index = first(variable_id);
                 entries[index].set_name(kept_name);
-            }
-            XmlExpressivenessIssue::LayoutVariableNotInNetwork { variable_id } => {
-                let index = first(variable_id);
-                entries.remove(index);
-            }
-            XmlExpressivenessIssue::LayoutVariableDuplicate { variable_id } => {
-                let last = entries.iter().rposition(|entry| entry.id() == variable_id);
-                entries.remove(last.unwrap());
             }
             XmlExpressivenessIssue::MetadataKey { key } => {
                 model.metadata_mut().remove(&key);
@@ -129,15 +116,9 @@ fn expected_after_xml(mut model: BmaModel) -> BmaModel {
         let index = entries.iter().position(|entry| entry.id() == id);
         ordered.push(match index {
             None => BmaLayoutVariable::new(id, variable.name(), None),
-            Some(index) if repeated.contains(&id) => {
-                let mut entry = entries[index].clone();
-                entry.set_name(variable.name());
-                entry
-            }
             Some(index) => entries.remove(index),
         });
     }
-    entries.retain(|entry| !repeated.contains(&entry.id()));
     // Whatever remains here should have been reported.
     ordered.append(&mut entries);
     *model.layout_mut().variables_mut() = ordered;
@@ -187,47 +168,22 @@ fn xml_round_trip_changes_nothing_beyond_what_is_reported() {
     );
 }
 
-/// The changes that no model of the repository shows: missing, reordered, unknown and duplicate
-/// layout entries, and duplicate network variables.
+/// The changes that no model of the repository shows: missing and reordered layout entries.
 #[test]
-fn xml_round_trip_of_unusual_layouts_changes_only_what_is_documented() {
-    // The id and the name of each variable or layout entry.
-    type Items<'a> = &'a [(u32, &'a str)];
-    let network = |ids: Items| {
-        let variables = ids
-            .iter()
-            .map(|(id, name)| BmaVariable::new_boolean(*id, name, None))
-            .collect();
-        BmaNetwork::new(variables, Vec::new())
-    };
-    let unique = network(&[(1, "a"), (2, "b"), (3, "c")]);
-    let duplicate = network(&[(1, "a"), (2, "b"), (1, "c")]);
-    // The network, the layout entries, and the number of reported issues.
-    let cases: [(&BmaNetwork, Items, usize); 8] = [
-        (&unique, &[], 0),
-        (&unique, &[(2, "b")], 0),
-        (&unique, &[(3, "c"), (1, "a"), (2, "b")], 0),
-        (&unique, &[(1, "a"), (7, "x"), (7, "x")], 2),
-        (&unique, &[(3, "x"), (1, "a"), (3, "c"), (3, "y")], 3),
-        (&duplicate, &[], 1),
-        (&duplicate, &[(2, "b"), (1, "c")], 2),
-        (&duplicate, &[(1, "a"), (1, "c")], 2),
-    ];
-    for (network, entries, issues) in cases {
+fn xml_round_trip_orders_and_completes_the_layout() {
+    let variable = |id: u32, name: &str| BmaVariable::new_boolean(id, name, None);
+    let variables = vec![variable(1, "a"), variable(2, "b"), variable(3, "c")];
+    let network = BmaNetwork::new(variables, Vec::new());
+    let cases: [&[(u32, &str)]; 3] = [&[], &[(2, "b")], &[(3, "c"), (1, "a"), (2, "b")]];
+    for entries in cases {
         let mut layout = BmaLayout::default();
-        for (index, (id, name)) in entries.iter().enumerate() {
+        for (id, name) in entries {
             let mut entry = BmaLayoutVariable::new(*id, name, None);
-            // A different position in every entry shows which one was kept.
-            let x = u32::try_from(index).unwrap() + 1;
-            entry.set_position((Decimal::from(x), Decimal::from(0)));
+            entry.set_position((Decimal::from(*id), Decimal::from(0)));
             layout.variables_mut().push(entry);
         }
         let model = BmaModel::new(network.clone(), layout, BTreeMap::default());
-        assert_eq!(
-            model.xml_expressiveness_issues().len(),
-            issues,
-            "{entries:?}"
-        );
+        assert_eq!(model.xml_expressiveness_issues(), Vec::new());
         let xml = model.to_xml_string().unwrap();
         let back = BmaModel::from_xml_string(&xml).unwrap();
         assert_eq!(back, expected_after_xml(model), "{entries:?}");
