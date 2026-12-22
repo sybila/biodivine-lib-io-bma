@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
 
 use crate::update_function::BmaUpdateFunction;
-use crate::{BmaDecimal, BmaModel};
+use crate::{BmaModel, Decimal};
 
 /// A formula nesting `depth` aggregations: `min(min(... min(var(1), var(1)) ..., var(1)), var(1))`.
 fn deep_formula(depth: usize) -> String {
@@ -64,8 +64,8 @@ fn deep_formula_operations_run_on_a_small_stack() {
             assert_eq!(data, *parsed.as_data());
             // Collecting the variables and evaluating.
             assert_eq!(parsed.collect_variables(), BTreeSet::from([1]));
-            let valuation = BTreeMap::from([(1, BmaDecimal::from(3u32))]);
-            assert_eq!(parsed.evaluate_raw(&valuation), Ok(BmaDecimal::from(3u32)));
+            let valuation = BTreeMap::from([(1, Decimal::from(3u32))]);
+            assert_eq!(parsed.evaluate_raw(&valuation), Ok(Decimal::from(3u32)));
             // Dropping `parsed` and `cloned` happens when this closure returns.
         })
         .expect("the thread spawns")
@@ -104,7 +104,7 @@ fn long_operator_chain_runs_on_a_small_stack() {
         .stack_size(256 * 1024)
         .spawn(move || {
             assert_eq!(parsed.collect_variables(), BTreeSet::from([1]));
-            let valuation = BTreeMap::from([(1, BmaDecimal::from(1u32))]);
+            let valuation = BTreeMap::from([(1, Decimal::from(1u32))]);
             let printed = parsed.to_string();
             let again = BmaUpdateFunction::parse_with_hint(&printed, &[]).unwrap();
             assert_eq!(

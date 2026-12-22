@@ -52,7 +52,7 @@
 //!    methods to add, remove and find them.
 //!  - **The layout:** [`BmaLayout`] holds the positions and descriptions that BMA uses to draw the
 //!    model, as [`BmaLayoutVariable`] and [`BmaLayoutContainer`] entries. The coordinates are exact
-//!    [`BmaDecimal`] numbers.
+//!    [`Decimal`] numbers.
 //!  - **Update functions:** The [`update_function`] module has the parsed form of a function,
 //!    [`BmaUpdateFunction`](update_function::BmaUpdateFunction). [`BmaNetwork::evaluate`] computes
 //!    one level, and [`BmaNetwork::build_function_table`] the levels for all inputs. A function
@@ -72,7 +72,6 @@
 /// The version of this crate. The Python bindings report it as `__version__`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub(crate) mod decimal;
 /// Main `BmaModel` structure and its utilities.
 mod model;
 /// Internal module that implements serialization via dedicated types for XML and JSON.
@@ -80,7 +79,10 @@ pub(crate) mod serde;
 
 pub mod update_function;
 
-pub use crate::decimal::BmaDecimal;
+/// The decimal number type of the [`rust_decimal`] crate, which is a part of the public API: the
+/// coordinates of a layout and the values of update functions are decimal numbers.
+pub use rust_decimal::Decimal;
+
 pub use crate::model::bma_model::format_error::BmaFormatError;
 pub use crate::model::bma_model::xml_report::XmlExpressivenessIssue;
 pub use crate::model::bma_model::{BmaModel, BmaModelError};

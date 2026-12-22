@@ -26,7 +26,7 @@ fn run(code: &str) {
 #[test]
 fn layout_constructors_accept_every_property() {
     run(r#"
-d = io.BmaDecimal.from_str
+from decimal import Decimal as d
 entry = io.BmaLayoutVariable(
     1, "a", 7, variable_type="Constant", description="text",
     position=(d("1.5"), d("-2")), angle=d("90"), cell=(3, 4),
@@ -45,6 +45,14 @@ plain = io.BmaLayoutVariable(1, "a")
 assert (plain.container_id, plain.variable_type, plain.description) == (None, "Default", "")
 assert (plain.position, plain.angle, plain.cell) == ((d("0"), d("0")), d("0"), None)
 assert io.BmaLayoutContainer(7, "c").size == 1
+
+# Integers and floats are accepted as well, and all digits of a decimal number are kept.
+exact = d("0.1234567890123456789012345678")
+mixed = io.BmaLayoutVariable(1, "a", position=(1.5, exact), angle=90)
+assert mixed.position == (d("1.5"), exact) and mixed.angle == 90
+assert isinstance(mixed.angle, d)
+half = io.BmaUpdateFunction.parse("var(1) / 2", None)
+assert [half.evaluate({1: x}) for x in (1, 1.0, d(1))] == [d("0.5")] * 3
 
 model = io.BmaModel.from_json_string(
     '{"Model":{"Name":"","Variables":[{"Name":"a","Id":1,"RangeFrom":0,"RangeTo":1,"Formula":"1"}],"Relationships":[]}}'
@@ -102,7 +110,6 @@ def values():
     ).network.variables[0].formula
     return [
         io.BmaUpdateFunction.mk_constant(1),
-        io.BmaDecimal(1.5),
         io.BmaVariable.new_boolean(1, "a", None),
         io.BmaRelationship.new_activator(1, 2, 3),
         io.BmaLayout(),
@@ -204,16 +211,16 @@ assert len(messages) == 1, messages
 "#);
 }
 
-/// The error message of an unsupported number covers finite numbers that are too large.
+/// A number that does not fit into a decimal is refused.
 #[test]
 fn numbers_out_of_range_are_refused() {
     run(r#"
-for value in (float("nan"), float("inf"), 1e300):
-    assert io.BmaDecimal.from_f64(value) is None
+from decimal import Decimal
+for value in (float("nan"), float("inf"), 1e300, Decimal("1e30")):
     try:
-        io.BmaDecimal(value)
-    except ValueError as error:
-        assert "too large" in str(error)
+        io.BmaLayoutVariable(1, "a", angle=value)
+    except ValueError:
+        pass
     else:
         raise AssertionError(value)
 "#);

@@ -3,7 +3,7 @@ use crate::update_function::{
     AggregateFn, ArithOp, BmaExpressionNodeData, BmaUpdateFunction, InvalidBmaExpression, Literal,
     UnaryFn,
 };
-use crate::{BmaDecimal, BmaNetwork, BmaVariable};
+use crate::{BmaNetwork, BmaVariable};
 use rust_decimal::Decimal;
 use rust_decimal::RoundingStrategy::MidpointAwayFromZero;
 use std::cmp::{max, min};
@@ -226,7 +226,7 @@ impl BmaVariable {
     /// with the range of this variable (see also the discussion in
     /// [`BmaUpdateFunction::evaluate_raw`]).
     #[must_use]
-    pub fn normalize_input_level(&self, input: &BmaVariable, value: u32) -> BmaDecimal {
+    pub fn normalize_input_level(&self, input: &BmaVariable, value: u32) -> Decimal {
         // input \in [a,b]
         // self \in [c,d]
         // (value-a)*(d-c)/(b-a)+c
@@ -236,20 +236,17 @@ impl BmaVariable {
 
         if a == b {
             // For constants, the value is always taken as is.
-            return BmaDecimal::from_decimal(Decimal::from(value));
+            return Decimal::from(value);
         }
         let numerator = (value - a) * (d - c);
         let denominator = b - a;
-        BmaDecimal::from_decimal(
-            (Decimal::from(numerator) / Decimal::from(denominator)) + Decimal::from(c),
-        )
+        (Decimal::from(numerator) / Decimal::from(denominator)) + Decimal::from(c)
     }
 
     /// Normalize the output level of this variable. This means (a) round the output correctly,
     /// (b) truncate it to the range of this variable.
     #[must_use]
-    pub fn normalize_output_level(&self, value: BmaDecimal) -> u32 {
-        let value = value.decimal();
+    pub fn normalize_output_level(&self, value: Decimal) -> u32 {
         let (low, high) = (self.min_level(), self.max_level());
         // BMA seems to be using round half up / round half away from zero convention, which
         // is also implemented here. However, if you see any weird behavior in your results,
@@ -281,11 +278,11 @@ impl BmaVariable {
                     .get(source_id)
                     .expect("Invariant violation: Invalid regulator");
                 let normalized_level = self.normalize_input_level(source_var, *level);
-                normalized_valuation.insert(*source_id, normalized_level.decimal());
+                normalized_valuation.insert(*source_id, normalized_level);
             }
 
             let raw_result = match evaluate_post_order(&nodes, &normalized_valuation) {
-                Ok(result) => BmaDecimal::from_decimal(result),
+                Ok(result) => result,
                 Err(e) => {
                     return Err(EvaluationError::Evaluation {
                         expression: function.to_string(),
@@ -349,13 +346,9 @@ impl BmaUpdateFunction {
     /// See also [`BmaNetwork::evaluate`].
     pub fn evaluate_raw(
         &self,
-        valuation: &BTreeMap<u32, BmaDecimal>,
-    ) -> Result<BmaDecimal, EvaluationError> {
-        let converted: BTreeMap<u32, Decimal> = valuation
-            .iter()
-            .map(|(id, value)| (*id, value.decimal()))
-            .collect();
-        evaluate_post_order(&self.as_data().post_order(), &converted).map(BmaDecimal::from_decimal)
+        valuation: &BTreeMap<u32, Decimal>,
+    ) -> Result<Decimal, EvaluationError> {
+        evaluate_post_order(&self.as_data().post_order(), valuation)
     }
 }
 
@@ -472,15 +465,15 @@ fn generate_input_valuations(variables: &[&BmaVariable]) -> Vec<BTreeMap<u32, u3
 
 #[cfg(test)]
 mod tests {
-    use crate::BmaDecimal;
+    use crate::Decimal;
     use crate::update_function::expression_parser::parse_bma_formula;
     use crate::update_function::tests::{and_model, complex_model};
     use crate::update_function::{BmaUpdateFunction, FunctionTable};
     use std::collections::{BTreeMap, BTreeSet};
 
     /// Utility method for quickly building decimals.
-    fn d(x: u32) -> BmaDecimal {
-        BmaDecimal::from(x)
+    fn d(x: u32) -> Decimal {
+        Decimal::from(x)
     }
 
     #[test]
@@ -564,7 +557,7 @@ mod tests {
     fn test_evaluate_aggregation_min() {
         let expression = BmaUpdateFunction::try_from("min(1, 2 - 4, 3)").unwrap();
         let result = expression.evaluate_raw(&BTreeMap::default()).unwrap();
-        assert_eq!(result, BmaDecimal::from(-2));
+        assert_eq!(result, Decimal::from(-2));
     }
 
     #[test]

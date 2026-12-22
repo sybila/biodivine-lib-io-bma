@@ -1,4 +1,4 @@
-use crate::BmaDecimal;
+use crate::Decimal;
 use crate::Severity;
 use crate::utils::is_unique_id;
 use crate::{BmaLayout, ContextualValidation};
@@ -15,7 +15,7 @@ pub struct BmaLayoutContainer {
     id: u32,
     name: String,
     size: u32,
-    position: (BmaDecimal, BmaDecimal),
+    position: (Decimal, Decimal),
 }
 
 impl Default for BmaLayoutContainer {
@@ -24,7 +24,7 @@ impl Default for BmaLayoutContainer {
             id: 0,
             name: String::default(),
             size: 1,
-            position: (BmaDecimal::default(), BmaDecimal::default()),
+            position: (Decimal::default(), Decimal::default()),
         }
     }
 }
@@ -61,7 +61,7 @@ impl BmaLayoutContainer {
 
     /// The position of the container on the canvas.
     #[must_use]
-    pub fn position(&self) -> (BmaDecimal, BmaDecimal) {
+    pub fn position(&self) -> (Decimal, Decimal) {
         self.position
     }
 
@@ -76,18 +76,13 @@ impl BmaLayoutContainer {
     }
 
     /// Sets the position of the container on the canvas.
-    pub fn set_position(&mut self, position: (BmaDecimal, BmaDecimal)) {
+    pub fn set_position(&mut self, position: (Decimal, Decimal)) {
         self.position = position;
     }
 
     /// Builds the container from its parts.
     #[must_use]
-    pub fn from_parts(
-        id: u32,
-        name: String,
-        size: u32,
-        position: (BmaDecimal, BmaDecimal),
-    ) -> Self {
+    pub fn from_parts(id: u32, name: String, size: u32, position: (Decimal, Decimal)) -> Self {
         BmaLayoutContainer {
             id,
             name,

@@ -1,4 +1,4 @@
-use crate::BmaDecimal;
+use crate::Decimal;
 use crate::Severity;
 use crate::utils::is_unique_id;
 use crate::{BmaModel, ContextualValidation};
@@ -25,8 +25,8 @@ pub struct BmaLayoutVariable {
     r#type: VariableType,
     name: String,
     description: String,
-    position: (BmaDecimal, BmaDecimal),
-    angle: BmaDecimal,
+    position: (Decimal, Decimal),
+    angle: Decimal,
     cell: Option<(u32, u32)>,
 }
 
@@ -77,13 +77,13 @@ impl BmaLayoutVariable {
 
     /// The position of the variable on the canvas.
     #[must_use]
-    pub fn position(&self) -> (BmaDecimal, BmaDecimal) {
+    pub fn position(&self) -> (Decimal, Decimal) {
         self.position
     }
 
     /// The rotation angle of the variable.
     #[must_use]
-    pub fn angle(&self) -> BmaDecimal {
+    pub fn angle(&self) -> Decimal {
         self.angle
     }
 
@@ -114,12 +114,12 @@ impl BmaLayoutVariable {
     }
 
     /// Sets the position of the variable on the canvas.
-    pub fn set_position(&mut self, position: (BmaDecimal, BmaDecimal)) {
+    pub fn set_position(&mut self, position: (Decimal, Decimal)) {
         self.position = position;
     }
 
     /// Sets the rotation angle of the variable.
-    pub fn set_angle(&mut self, angle: BmaDecimal) {
+    pub fn set_angle(&mut self, angle: Decimal) {
         self.angle = angle;
     }
 
@@ -137,8 +137,8 @@ impl BmaLayoutVariable {
         r#type: VariableType,
         name: String,
         description: String,
-        position: (BmaDecimal, BmaDecimal),
-        angle: BmaDecimal,
+        position: (Decimal, Decimal),
+        angle: Decimal,
         cell: Option<(u32, u32)>,
     ) -> Self {
         BmaLayoutVariable {

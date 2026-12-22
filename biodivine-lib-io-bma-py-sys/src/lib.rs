@@ -15,8 +15,10 @@
 //!   through the model;
 //! - [`PyBmaUpdateFunction`], [`PyFormula`], [`PyInvalidExpression`] — the update functions:
 //!   parsing, printing, evaluation, and the data of a formula the parser refused;
-//! - [`PyBmaDecimal`] — the exact decimal number at the library's API boundary;
 //! - the exception hierarchy of [`errors`]: `BmaError` and its four subclasses.
+//!
+//! Decimal numbers, such as the coordinates of a layout, are `decimal.Decimal` in Python.
+//! Arguments can also be `int` or `float`.
 //!
 //! The GIL is released around every read, write, parse and evaluation.
 //!
@@ -50,13 +52,11 @@
 
 pub mod errors;
 
-mod decimal;
 mod layout;
 mod model;
 mod update_function;
 mod validation;
 
-pub use decimal::PyBmaDecimal;
 pub use layout::{PyBmaLayout, PyBmaLayoutContainer, PyBmaLayoutVariable};
 pub use model::{PyBmaModel, PyBmaNetwork, PyBmaRelationship, PyBmaVariable};
 pub use update_function::{PyBmaUpdateFunction, PyFormula, PyInvalidExpression};
@@ -90,6 +90,5 @@ pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PyBmaUpdateFunction>()?;
     module.add_class::<PyFormula>()?;
     module.add_class::<PyInvalidExpression>()?;
-    module.add_class::<PyBmaDecimal>()?;
     Ok(())
 }

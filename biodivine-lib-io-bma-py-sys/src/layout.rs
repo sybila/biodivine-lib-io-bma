@@ -4,11 +4,11 @@
 //! every property of the type, so to change a layout, build the changed objects and pass the new
 //! layout to `BmaModel.set_layout`.
 
-use biodivine_lib_io_bma::{BmaLayout, BmaLayoutContainer, BmaLayoutVariable, VariableType};
+use biodivine_lib_io_bma::{
+    BmaLayout, BmaLayoutContainer, BmaLayoutVariable, Decimal, VariableType,
+};
 use pyo3::prelude::*;
 use pyo3::types::PyAny;
-
-use crate::decimal::PyBmaDecimal;
 
 /// The layout of a [`BmaModel`](crate::PyBmaModel): the positions of the variables and the
 /// containers, the description and the canvas settings.
@@ -42,16 +42,16 @@ impl PyBmaLayout {
         variables: Vec<PyBmaLayoutVariable>,
         containers: Vec<PyBmaLayoutContainer>,
         description: &str,
-        zoom_level: Option<PyBmaDecimal>,
-        pan: Option<(PyBmaDecimal, PyBmaDecimal)>,
+        zoom_level: Option<Decimal>,
+        pan: Option<(Decimal, Decimal)>,
     ) -> Self {
         PyBmaLayout {
             inner: BmaLayout::from_parts(
                 variables.into_iter().map(|v| v.inner).collect(),
                 containers.into_iter().map(|c| c.inner).collect(),
                 description.to_owned(),
-                zoom_level.map(PyBmaDecimal::into_inner),
-                pan.map(|(x, y)| (x.into_inner(), y.into_inner())),
+                zoom_level,
+                pan,
             ),
         }
     }
@@ -86,16 +86,14 @@ impl PyBmaLayout {
 
     /// The zoom level of the canvas, or `None` when the file carries none.
     #[getter]
-    fn zoom_level(&self) -> Option<PyBmaDecimal> {
-        self.inner.zoom_level().map(PyBmaDecimal::from)
+    fn zoom_level(&self) -> Option<Decimal> {
+        self.inner.zoom_level()
     }
 
     /// The pan of the canvas as `(x, y)`, or `None` when the file carries none.
     #[getter]
-    fn pan(&self) -> Option<(PyBmaDecimal, PyBmaDecimal)> {
-        self.inner
-            .pan()
-            .map(|(x, y)| (PyBmaDecimal::from(x), PyBmaDecimal::from(y)))
+    fn pan(&self) -> Option<(Decimal, Decimal)> {
+        self.inner.pan()
     }
 
     /// The layout entry of the variable `id`, or `None`.
@@ -183,18 +181,18 @@ impl PyBmaLayoutVariable {
         container_id: Option<u32>,
         variable_type: &str,
         description: &str,
-        position: Option<(PyBmaDecimal, PyBmaDecimal)>,
-        angle: Option<PyBmaDecimal>,
+        position: Option<(Decimal, Decimal)>,
+        angle: Option<Decimal>,
         cell: Option<(u32, u32)>,
     ) -> Self {
         let mut inner = BmaLayoutVariable::new(id, name, container_id);
         inner.set_variable_type(VariableType::from(variable_type));
         inner.set_description(description);
         if let Some((x, y)) = position {
-            inner.set_position((x.into_inner(), y.into_inner()));
+            inner.set_position((x, y));
         }
         if let Some(angle) = angle {
-            inner.set_angle(angle.into_inner());
+            inner.set_angle(angle);
         }
         inner.set_cell(cell);
         PyBmaLayoutVariable { inner }
@@ -233,15 +231,14 @@ impl PyBmaLayoutVariable {
 
     /// The position of the variable as `(x, y)`.
     #[getter]
-    fn position(&self) -> (PyBmaDecimal, PyBmaDecimal) {
-        let (x, y) = self.inner.position();
-        (PyBmaDecimal::from(x), PyBmaDecimal::from(y))
+    fn position(&self) -> (Decimal, Decimal) {
+        self.inner.position()
     }
 
     /// The rotation angle of the variable.
     #[getter]
-    fn angle(&self) -> PyBmaDecimal {
-        PyBmaDecimal::from(self.inner.angle())
+    fn angle(&self) -> Decimal {
+        self.inner.angle()
     }
 
     /// The grid cell the variable sits in as `(x, y)`, or `None`.
@@ -302,11 +299,11 @@ impl PyBmaLayoutContainer {
     /// the position is `(0, 0)`.
     #[new]
     #[pyo3(signature = (id, name, *, size=1, position=None))]
-    fn new(id: u32, name: &str, size: u32, position: Option<(PyBmaDecimal, PyBmaDecimal)>) -> Self {
+    fn new(id: u32, name: &str, size: u32, position: Option<(Decimal, Decimal)>) -> Self {
         let mut inner = BmaLayoutContainer::new(id, name);
         inner.set_size(size);
         if let Some((x, y)) = position {
-            inner.set_position((x.into_inner(), y.into_inner()));
+            inner.set_position((x, y));
         }
         PyBmaLayoutContainer { inner }
     }
@@ -331,9 +328,8 @@ impl PyBmaLayoutContainer {
 
     /// The position of the container as `(x, y)`.
     #[getter]
-    fn position(&self) -> (PyBmaDecimal, PyBmaDecimal) {
-        let (x, y) = self.inner.position();
-        (PyBmaDecimal::from(x), PyBmaDecimal::from(y))
+    fn position(&self) -> (Decimal, Decimal) {
+        self.inner.position()
     }
 
     fn __str__(&self) -> String {

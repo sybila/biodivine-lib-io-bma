@@ -243,7 +243,7 @@ impl Validation for BmaModel {
 
 #[cfg(test)]
 mod tests {
-    use crate::BmaDecimal;
+    use crate::Decimal;
     use crate::model::bma_variable::RegulatorErrorType::UnusedRelationship;
     use crate::model::tests::{simple_layout, simple_network};
     use crate::{
@@ -304,7 +304,7 @@ mod tests {
                     BmaLayoutContainer::new(4, "comp2"),
                 ],
                 "Lorem ipsum".to_string(),
-                Some(BmaDecimal::from(3)),
+                Some(Decimal::from(3)),
                 None,
             ),
             BTreeMap::default(),

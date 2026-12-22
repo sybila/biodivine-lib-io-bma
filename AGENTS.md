@@ -57,7 +57,8 @@ The API rules shared by the Biodivine model format libraries:
   structs implement `Default`, are `#[non_exhaustive]` and have `with_*` methods.
 - Getters have no `get_` prefix; `to_*` borrows, `into_*` consumes.
 - Public types implement `Debug`, `Clone`, `PartialEq` (and `Eq`, `Hash` where possible) and
-  are `Send + Sync`. Third-party types do not appear in public signatures.
+  are `Send + Sync`. Third-party types do not appear in public signatures. The
+  exception is `rust_decimal::Decimal`, which this crate re-exports.
 - Errors implement `Error`, `Send`, `Sync`, `'static` and carry data, not only text.
   Diagnostic messages say what is wrong, where, and what was expected.
 - `validate` returns a list of all problems, in a deterministic order; an empty list means that

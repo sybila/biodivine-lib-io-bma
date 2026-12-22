@@ -68,9 +68,9 @@ impl From<(BmaVariable, BmaLayoutVariable)> for XmlVariable {
         let (variable, layout) = value;
         let mut variable = XmlVariable::from(variable);
         variable.r#type = layout.variable_type().to_string();
-        variable.position_x = XmlDecimal(layout.position().0.decimal());
-        variable.position_y = XmlDecimal(layout.position().1.decimal());
-        variable.angle = XmlDecimal(layout.angle().decimal());
+        variable.position_x = XmlDecimal(layout.position().0);
+        variable.position_y = XmlDecimal(layout.position().1);
+        variable.angle = XmlDecimal(layout.angle());
         variable.container_id = layout.container_id();
         if let Some((x, y)) = layout.cell() {
             variable.cell_x = Some(x);
@@ -115,11 +115,8 @@ impl From<XmlVariable> for BmaLayoutVariable {
             VariableType::from(value.r#type.as_str()),
             value.name.clone(),
             String::default(),
-            (
-                crate::BmaDecimal::from_decimal(value.position_x.0),
-                crate::BmaDecimal::from_decimal(value.position_y.0),
-            ),
-            crate::BmaDecimal::from_decimal(value.angle.0),
+            (value.position_x.0, value.position_y.0),
+            value.angle.0,
             cell,
         )
     }

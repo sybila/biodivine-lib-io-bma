@@ -3,12 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use biodivine_lib_io_bma::Formula;
 use biodivine_lib_io_bma::update_function::{BmaUpdateFunction, InvalidBmaExpression};
+use biodivine_lib_io_bma::{Decimal, Formula};
 use pyo3::prelude::*;
-use pyo3::types::{PyAny, PyDict};
+use pyo3::types::PyAny;
 
-use crate::decimal::PyBmaDecimal;
 use crate::errors::{Result, evaluation_error_to_pyerr, invalid_expression_to_pyerr};
 
 /// The data of a formula the BMA parser refused.
@@ -169,27 +168,6 @@ pub struct PyBmaUpdateFunction {
     pub(crate) inner: BmaUpdateFunction,
 }
 
-/// A valuation of the arguments of [`PyBmaUpdateFunction::evaluate`]: variable id to level.
-fn valuation_from_dict(
-    valuation: &Bound<'_, PyDict>,
-) -> Result<BTreeMap<u32, biodivine_lib_io_bma::BmaDecimal>> {
-    use biodivine_lib_io_bma::BmaDecimal;
-
-    let mut out = BTreeMap::new();
-    for (key, value) in valuation.iter() {
-        let id = key.extract::<u32>()?;
-        // A level is an integer or an exact decimal here; the network-level evaluation is the
-        // one that normalises ranges.
-        let level = if let Ok(level) = value.extract::<u32>() {
-            BmaDecimal::from(level)
-        } else {
-            value.extract::<PyBmaDecimal>()?.into_inner()
-        };
-        out.insert(id, level);
-    }
-    Ok(out)
-}
-
 #[pymethods]
 impl PyBmaUpdateFunction {
     /// Parse an update function from its text.
@@ -244,19 +222,16 @@ impl PyBmaUpdateFunction {
     }
 
     /// Evaluate the function against a valuation of levels, without the range normalisation
-    /// the network applies. The valuation maps variable ids to levels (integers) or to
-    /// [`BmaDecimal`](crate::PyBmaDecimal) values.
+    /// the network applies. The valuation maps variable ids to levels (`int`, `float` or
+    /// `decimal.Decimal`).
     ///
     /// Raises:
     ///     EvaluationError: if the valuation lacks a variable, an arithmetic operation does
     ///         not exist, or the function holds a constant that contradicts its variable.
-    fn evaluate(&self, py: Python<'_>, valuation: &Bound<'_, PyDict>) -> Result<PyBmaDecimal> {
-        let table = valuation_from_dict(valuation)?;
+    fn evaluate(&self, py: Python<'_>, valuation: BTreeMap<u32, Decimal>) -> Result<Decimal> {
         let function = self.inner.clone();
-        let result = py.detach(move || function.evaluate_raw(&table));
-        result
-            .map(PyBmaDecimal::from)
-            .map_err(|error| evaluation_error_to_pyerr(py, &error))
+        let result = py.detach(move || function.evaluate_raw(&valuation));
+        result.map_err(|error| evaluation_error_to_pyerr(py, &error))
     }
 
     /// The formula as text, with the library's own printer.

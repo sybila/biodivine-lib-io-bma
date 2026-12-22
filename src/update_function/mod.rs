@@ -17,7 +17,7 @@
 //! id, lists its variables, and computes its value without any adjustment to a range.
 //!
 //! ```
-//! use biodivine_lib_io_bma::BmaDecimal;
+//! use biodivine_lib_io_bma::Decimal;
 //! use biodivine_lib_io_bma::update_function::BmaUpdateFunction;
 //! use std::collections::{BTreeMap, BTreeSet};
 //!
@@ -27,8 +27,8 @@
 //! assert_eq!(function.collect_variables(), BTreeSet::from([1, 2]));
 //! assert_eq!(function.to_string(), "(avg(var(1), var(2)) + 1)");
 //!
-//! let levels = BTreeMap::from([(1, BmaDecimal::from(1)), (2, BmaDecimal::from(2))]);
-//! assert_eq!(function.evaluate_raw(&levels)?.to_f64(), 2.5);
+//! let levels = BTreeMap::from([(1, Decimal::from(1)), (2, Decimal::from(2))]);
+//! assert_eq!(function.evaluate_raw(&levels)?, Decimal::new(25, 1));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 

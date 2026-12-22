@@ -5,10 +5,11 @@
 //! preserves everything except the parts listed by [`BmaModel::xml_expressiveness_issues`].
 
 use crate::{
-    BmaDecimal, BmaLayout, BmaLayoutVariable, BmaModel, BmaNetwork, BmaVariable,
+    BmaLayout, BmaLayoutVariable, BmaModel, BmaNetwork, BmaVariable, Decimal,
     XmlExpressivenessIssue,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::str::FromStr;
 
 fn model_files() -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
@@ -218,7 +219,7 @@ fn xml_round_trip_of_unusual_layouts_changes_only_what_is_documented() {
             let mut entry = BmaLayoutVariable::new(*id, name, None);
             // A different position in every entry shows which one was kept.
             let x = u32::try_from(index).unwrap() + 1;
-            entry.set_position((BmaDecimal::from(x), BmaDecimal::from(0)));
+            entry.set_position((Decimal::from(x), Decimal::from(0)));
             layout.variables_mut().push(entry);
         }
         let model = BmaModel::new(network.clone(), layout, BTreeMap::default());
@@ -243,10 +244,10 @@ fn zoom_pan_and_layout_survive_when_present() {
     layout
         .variables_mut()
         .push(BmaLayoutVariable::new(1, "a", None));
-    layout.set_zoom_level(Some(BmaDecimal::from_str("44.76").unwrap()));
+    layout.set_zoom_level(Some(Decimal::from_str("44.76").unwrap()));
     layout.set_pan(Some((
-        BmaDecimal::from_str("-3.5").unwrap(),
-        BmaDecimal::from_str("428").unwrap(),
+        Decimal::from_str("-3.5").unwrap(),
+        Decimal::from_str("428").unwrap(),
     )));
     let model = BmaModel::new(network, layout, BTreeMap::default());
 
@@ -307,8 +308,8 @@ fn unexpressible_parts_are_reported_and_are_the_only_ones_lost() {
 #[test]
 fn zoom_and_pan_are_independent_in_xml() {
     let network = BmaNetwork::new(vec![BmaVariable::new_boolean(1, "a", None)], Vec::new());
-    let zoom = BmaDecimal::from_str("44.76");
-    let pan = Some((BmaDecimal::from(3), BmaDecimal::from(-4)));
+    let zoom = Decimal::from_str("44.76").ok();
+    let pan = Some((Decimal::from(3), Decimal::from(-4)));
     for (zoom, pan) in [(None, None), (zoom, None), (None, pan), (zoom, pan)] {
         let entry = BmaLayoutVariable::new(1, "a", None);
         let layout = BmaLayout::from_parts(vec![entry], Vec::new(), String::new(), zoom, pan);
@@ -326,10 +327,10 @@ fn json_drops_only_the_metadata_and_the_canvas_settings() {
     let mut expected = BmaModel::new(network, BmaLayout::default(), BTreeMap::default());
     expected.layout_mut().set_description("a description");
     let mut model = expected.clone();
-    model.layout_mut().set_zoom_level(Some(BmaDecimal::from(2)));
+    model.layout_mut().set_zoom_level(Some(Decimal::from(2)));
     model
         .layout_mut()
-        .set_pan(Some((BmaDecimal::from(3), BmaDecimal::from(4))));
+        .set_pan(Some((Decimal::from(3), Decimal::from(4))));
     model.set_metadata(BTreeMap::from([("key".to_string(), "value".to_string())]));
 
     let compact = model.to_json_string().unwrap();

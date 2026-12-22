@@ -26,8 +26,8 @@ impl From<BmaLayoutContainer> for JsonLayoutContainer {
             id: value.id().into(),
             name: value.name().to_owned(),
             size: value.size().into(),
-            position_x: JsonDecimal(value.position().0.decimal()),
-            position_y: JsonDecimal(value.position().1.decimal()),
+            position_x: JsonDecimal(value.position().0),
+            position_y: JsonDecimal(value.position().1),
         }
     }
 }
@@ -38,10 +38,7 @@ impl From<JsonLayoutContainer> for BmaLayoutContainer {
             value.id.into(),
             value.name.clone(),
             value.size.into(),
-            (
-                crate::BmaDecimal::from_decimal(value.position_x.0),
-                crate::BmaDecimal::from_decimal(value.position_y.0),
-            ),
+            (value.position_x.0, value.position_y.0),
         )
     }
 }

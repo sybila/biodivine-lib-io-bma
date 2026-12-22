@@ -1,7 +1,7 @@
+use crate::BmaLayout;
 use crate::serde::decimal::XmlDecimal;
 use crate::serde::xml::{XmlBmaModel, XmlContainers};
 use crate::utils::clone_into_vec;
-use crate::{BmaDecimal, BmaLayout};
 use serde::{Deserialize, Serialize};
 
 /// Structure to deserialize XML info about layout. This includes only a few
@@ -30,9 +30,9 @@ impl From<BmaLayout> for XmlLayout {
         XmlLayout {
             columns: 1,
             rows: 1,
-            zoom_level: value.zoom_level().map(|zoom| XmlDecimal(zoom.decimal())),
-            pan_x: value.pan().map(|(x, _)| XmlDecimal(x.decimal())),
-            pan_y: value.pan().map(|(_, y)| XmlDecimal(y.decimal())),
+            zoom_level: value.zoom_level().map(XmlDecimal),
+            pan_x: value.pan().map(|(x, _)| XmlDecimal(x)),
+            pan_y: value.pan().map(|(_, y)| XmlDecimal(y)),
         }
     }
 }
@@ -44,7 +44,7 @@ impl From<BmaLayout> for XmlLayout {
 
 impl From<&XmlBmaModel> for BmaLayout {
     fn from(value: &XmlBmaModel) -> Self {
-        let decimal = |value: &XmlDecimal| BmaDecimal::from_decimal(value.0);
+        let decimal = |value: &XmlDecimal| value.0;
         let layout = value.layout.as_ref();
         let zoom_level = layout.and_then(|l| l.zoom_level.as_ref()).map(decimal);
         let pan_x = layout.and_then(|l| l.pan_x.as_ref()).map(decimal);

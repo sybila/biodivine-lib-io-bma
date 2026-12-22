@@ -1,4 +1,4 @@
-use crate::BmaDecimal;
+use crate::Decimal;
 use crate::Severity;
 use crate::{
     BmaLayoutContainer, BmaLayoutContainerError, BmaLayoutVariable, BmaLayoutVariableError,
@@ -19,8 +19,8 @@ pub struct BmaLayout {
     variables: Vec<BmaLayoutVariable>,
     containers: Vec<BmaLayoutContainer>,
     description: String,
-    zoom_level: Option<BmaDecimal>,
-    pan: Option<(BmaDecimal, BmaDecimal)>,
+    zoom_level: Option<Decimal>,
+    pan: Option<(Decimal, Decimal)>,
 }
 
 impl BmaLayout {
@@ -56,13 +56,13 @@ impl BmaLayout {
 
     /// The zoom level of the canvas, when the file carries one.
     #[must_use]
-    pub fn zoom_level(&self) -> Option<BmaDecimal> {
+    pub fn zoom_level(&self) -> Option<Decimal> {
         self.zoom_level
     }
 
     /// The pan of the canvas, when the file carries one.
     #[must_use]
-    pub fn pan(&self) -> Option<(BmaDecimal, BmaDecimal)> {
+    pub fn pan(&self) -> Option<(Decimal, Decimal)> {
         self.pan
     }
 
@@ -72,12 +72,12 @@ impl BmaLayout {
     }
 
     /// Sets the zoom level of the canvas.
-    pub fn set_zoom_level(&mut self, zoom_level: Option<BmaDecimal>) {
+    pub fn set_zoom_level(&mut self, zoom_level: Option<Decimal>) {
         self.zoom_level = zoom_level;
     }
 
     /// Sets the pan of the canvas.
-    pub fn set_pan(&mut self, pan: Option<(BmaDecimal, BmaDecimal)>) {
+    pub fn set_pan(&mut self, pan: Option<(Decimal, Decimal)>) {
         self.pan = pan;
     }
 
@@ -196,8 +196,8 @@ impl BmaLayout {
         variables: Vec<BmaLayoutVariable>,
         containers: Vec<BmaLayoutContainer>,
         description: String,
-        zoom_level: Option<BmaDecimal>,
-        pan: Option<(BmaDecimal, BmaDecimal)>,
+        zoom_level: Option<Decimal>,
+        pan: Option<(Decimal, Decimal)>,
     ) -> Self {
         BmaLayout {
             variables,

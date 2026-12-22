@@ -9,7 +9,7 @@ mod editing_tests;
 
 #[cfg(test)]
 mod tests {
-    use crate::BmaDecimal;
+    use crate::Decimal;
     use crate::{
         BmaLayout, BmaLayoutContainer, BmaLayoutVariable, BmaNetwork, BmaRelationship, BmaVariable,
     };
@@ -36,8 +36,8 @@ mod tests {
             ],
             vec![BmaLayoutContainer::new(13, "Test container")],
             "Lorem ipsum".to_string(),
-            Some(BmaDecimal::from(3)),
-            Some((BmaDecimal::from(3), BmaDecimal::from(10))),
+            Some(Decimal::from(3)),
+            Some((Decimal::from(3), Decimal::from(10))),
         )
     }
 }

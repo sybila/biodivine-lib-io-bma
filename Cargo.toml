@@ -37,10 +37,5 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["arbitrary_precision"] }
 serde_with = "3.16"
 serde-xml-rs = "0.8"
-num-traits = "0.2"
 thiserror = "2.0"
-rust_decimal = { version = "1.37", features = ["macros"] }
-
-[dev-dependencies]
-# The XML round-trip tests build models with exact coordinates.
 rust_decimal = "1.37"

@@ -4,9 +4,9 @@ use crate::RelationshipType::{Activator, Inhibitor, Unknown};
 use crate::model::tests::{simple_layout, simple_network};
 use crate::update_function::{BmaUpdateFunction, InvalidBmaExpression};
 use crate::{
-    BmaDecimal, BmaLayout, BmaLayoutContainer, BmaLayoutContainerError, BmaLayoutError,
-    BmaLayoutVariable, BmaLayoutVariableError, BmaModel, BmaNetwork, BmaNetworkError,
-    BmaRelationship, BmaRelationshipError, BmaVariable, BmaVariableError, Formula, VariableType,
+    BmaLayout, BmaLayoutContainer, BmaLayoutContainerError, BmaLayoutError, BmaLayoutVariable,
+    BmaLayoutVariableError, BmaModel, BmaNetwork, BmaNetworkError, BmaRelationship,
+    BmaRelationshipError, BmaVariable, BmaVariableError, Decimal, Formula, VariableType,
 };
 use std::collections::BTreeMap;
 
@@ -251,9 +251,9 @@ fn layout_setters() {
     let mut layout = simple_layout();
     layout.set_description("text");
     assert_eq!(layout.description(), "text");
-    layout.set_zoom_level(Some(BmaDecimal::from(2)));
-    assert_eq!(layout.zoom_level(), Some(BmaDecimal::from(2)));
-    let pan = (BmaDecimal::from(3), BmaDecimal::from(4));
+    layout.set_zoom_level(Some(Decimal::from(2)));
+    assert_eq!(layout.zoom_level(), Some(Decimal::from(2)));
+    let pan = (Decimal::from(3), Decimal::from(4));
     layout.set_pan(Some(pan));
     assert_eq!(layout.pan(), Some(pan));
 
@@ -278,7 +278,7 @@ fn layout_setters() {
     entry.set_name("renamed");
     entry.set_description("text");
     entry.set_position(pan);
-    entry.set_angle(BmaDecimal::from(90));
+    entry.set_angle(Decimal::from(90));
     entry.set_cell(Some((1, 2)));
     assert_eq!(
         layout.find_variable(0),
@@ -289,7 +289,7 @@ fn layout_setters() {
             "renamed".to_string(),
             "text".to_string(),
             pan,
-            BmaDecimal::from(90),
+            Decimal::from(90),
             Some((1, 2)),
         ))
     );
