@@ -29,11 +29,10 @@ verify:
 	scripts/verify.sh
 
 # The wrapper crate's gates, each selecting only that package (its graph holds this library
-# with its default features off, so no `param-bn` can enter; `scripts/verify.sh` asserts it).
+# with its default features off, so no `param-bn` can enter; `scripts/check-no-param-bn.sh` asserts it).
 verify-py-sys:
 	cargo clippy -p biodivine-lib-io-bma-py-sys --all-targets -- -D warnings
 	cargo test -p biodivine-lib-io-bma-py-sys
-	bash -c '! cargo tree -p biodivine-lib-io-bma-py-sys | grep -q biodivine-lib-param-bn'
-	bash -c '! cargo tree -p biodivine-lib-io-bma-py-sys -e features | grep -q param-bn'
+	scripts/check-no-param-bn.sh
 	cargo +1.95.0 check -p biodivine-lib-io-bma-py-sys --all-targets
 	env RUSTDOCFLAGS="-D warnings" cargo doc -p biodivine-lib-io-bma-py-sys --no-deps

@@ -80,8 +80,7 @@ run cargo clippy -p biodivine-lib-io-bma-py-sys --all-targets -- -D warnings
 run cargo test -p biodivine-lib-io-bma-py-sys
 # The assertion the wrapper's design rests on: its package graph holds no `param-bn`, neither
 # as a package nor as a feature.
-run bash -c '! cargo tree -p biodivine-lib-io-bma-py-sys | grep -q biodivine-lib-param-bn'
-run bash -c '! cargo tree -p biodivine-lib-io-bma-py-sys -e features | grep -q param-bn'
+run scripts/check-no-param-bn.sh
 run cargo "+$MSRV" check -p biodivine-lib-io-bma-py-sys --all-targets
 run env RUSTDOCFLAGS="-D warnings" cargo doc -p biodivine-lib-io-bma-py-sys --no-deps
 
