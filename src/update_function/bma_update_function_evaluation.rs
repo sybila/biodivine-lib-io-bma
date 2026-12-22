@@ -4,7 +4,6 @@ use crate::update_function::{
     UnaryFn,
 };
 use crate::{BmaDecimal, BmaNetwork, BmaVariable};
-use num_traits::Zero;
 use rust_decimal::Decimal;
 use rust_decimal::RoundingStrategy::MidpointAwayFromZero;
 use std::cmp::{max, min};
@@ -299,28 +298,14 @@ impl BmaUpdateFunction {
     /// Collect all variable IDs used in this BMA function expression, in increasing order.
     #[must_use]
     pub fn collect_variables(&self) -> BTreeSet<u32> {
-        fn collect_rec(function: &BmaUpdateFunction, result: &mut BTreeSet<u32>) {
-            match &function.as_data() {
-                Terminal(Literal::Var(var_id)) => {
-                    result.insert(*var_id);
-                }
-                Terminal(Literal::Const(_)) => (),
-                BmaExpressionNodeData::Arithmetic(_, left, right) => {
-                    collect_rec(left, result);
-                    collect_rec(right, result);
-                }
-                BmaExpressionNodeData::Unary(_, child_node) => collect_rec(child_node, result),
-                BmaExpressionNodeData::Aggregation(_, arguments) => {
-                    for arg in arguments {
-                        collect_rec(arg, result);
-                    }
-                }
-            }
-        }
-
-        let mut result = BTreeSet::new();
-        collect_rec(self, &mut result);
-        result
+        self.as_data()
+            .post_order()
+            .into_iter()
+            .filter_map(|node| match node {
+                Terminal(Literal::Var(var_id)) => Some(*var_id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Raw evaluation function which returns the rational value of the function expression
@@ -368,75 +353,70 @@ impl BmaUpdateFunction {
 }
 
 impl BmaUpdateFunction {
-    /// The recursive work of [`BmaUpdateFunction::evaluate_raw`], over the raw decimals.
+    /// The work of [`BmaUpdateFunction::evaluate_raw`], over the raw decimals.
     fn evaluate_decimal(
         &self,
         valuation: &BTreeMap<u32, Decimal>,
     ) -> Result<Decimal, EvaluationError> {
-        match &self.as_data() {
-            Terminal(Literal::Const(value)) => Ok(Decimal::from(*value)),
-            Terminal(Literal::Var(var_id)) => valuation
-                .get(var_id)
-                .copied()
-                .ok_or(EvaluationError::MissingInput { var_id: *var_id }),
-            BmaExpressionNodeData::Arithmetic(operator, left, right) => {
-                let left_value = left.evaluate_decimal(valuation)?;
-                let right_value = right.evaluate_decimal(valuation)?;
-                let res = match operator {
-                    ArithOp::Plus => left_value + right_value,
-                    ArithOp::Minus => left_value - right_value,
-                    ArithOp::Mult => left_value * right_value,
-                    ArithOp::Div => {
-                        if right_value == Decimal::zero() {
+        // The nodes come in post-order, so the values of the arguments of a node are always the
+        // last values on the stack.
+        let mut values: Vec<Decimal> = Vec::new();
+        for node in self.as_data().post_order() {
+            let value = match node {
+                Terminal(Literal::Const(value)) => Decimal::from(*value),
+                Terminal(Literal::Var(var_id)) => valuation
+                    .get(var_id)
+                    .copied()
+                    .ok_or(EvaluationError::MissingInput { var_id: *var_id })?,
+                BmaExpressionNodeData::Arithmetic(operator, _, _) => {
+                    let right = pop_value(&mut values);
+                    let left = pop_value(&mut values);
+                    match operator {
+                        ArithOp::Plus => left + right,
+                        ArithOp::Minus => left - right,
+                        ArithOp::Mult => left * right,
+                        ArithOp::Div if right.is_zero() => {
                             return Err(EvaluationError::DivisionByZero);
                         }
-                        left_value / right_value
+                        ArithOp::Div => left / right,
                     }
-                };
-                Ok(res)
-            }
-            BmaExpressionNodeData::Unary(function, child_node) => {
-                let child_value = child_node.evaluate_decimal(valuation)?;
-                let res = match function {
-                    UnaryFn::Abs => child_value.abs(),
-                    UnaryFn::Ceil => child_value.ceil(),
-                    UnaryFn::Floor => child_value.floor(),
-                    UnaryFn::Neg => -child_value,
-                };
-                Ok(res)
-            }
-            BmaExpressionNodeData::Aggregation(function, arguments) => {
-                if arguments.is_empty() {
-                    return Err(EvaluationError::EmptyAggregation {
-                        function: function.to_string(),
-                    });
                 }
-                let arg_values = arguments
-                    .iter()
-                    .map(|arg| arg.evaluate_decimal(valuation))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let res = match function {
-                    AggregateFn::Avg => {
-                        let count = i64::try_from(arg_values.len())
-                            .expect("Invariant violation: Number of arguments is too large.");
-                        let sum: Decimal = arg_values.iter().copied().sum();
-                        sum / Decimal::from(count)
+                BmaExpressionNodeData::Unary(function, _) => {
+                    let value = pop_value(&mut values);
+                    match function {
+                        UnaryFn::Abs => value.abs(),
+                        UnaryFn::Ceil => value.ceil(),
+                        UnaryFn::Floor => value.floor(),
+                        UnaryFn::Neg => -value,
                     }
-                    AggregateFn::Max => arg_values
-                        .iter()
-                        .copied()
-                        .max()
-                        .expect("Invariant violation: Missing arguments."),
-                    AggregateFn::Min => arg_values
-                        .iter()
-                        .copied()
-                        .min()
-                        .expect("Invariant violation: Missing arguments."),
-                };
-                Ok(res)
-            }
+                }
+                BmaExpressionNodeData::Aggregation(function, arguments) => {
+                    let arguments = values.split_off(values.len() - arguments.len());
+                    let result = match function {
+                        AggregateFn::Avg if arguments.is_empty() => None,
+                        AggregateFn::Avg => {
+                            let sum: Decimal = arguments.iter().copied().sum();
+                            Some(sum / Decimal::from(arguments.len()))
+                        }
+                        AggregateFn::Max => arguments.into_iter().max(),
+                        AggregateFn::Min => arguments.into_iter().min(),
+                    };
+                    result.ok_or_else(|| EvaluationError::EmptyAggregation {
+                        function: function.to_string(),
+                    })?
+                }
+            };
+            values.push(value);
         }
+        Ok(pop_value(&mut values))
     }
+}
+
+/// Takes the value of an already evaluated node from the evaluation stack.
+fn pop_value(values: &mut Vec<Decimal>) -> Decimal {
+    values
+        .pop()
+        .expect("Invariant violation: A node is evaluated after its arguments.")
 }
 
 /// Generate all possible input combinations for the given variables, respecting their
@@ -620,5 +600,129 @@ mod tests {
             function_table.push((valuation, *fn_value));
         }
         function_table
+    }
+
+    #[test]
+    fn evaluation_errors_of_a_function() {
+        use crate::update_function::{AggregateFn, BmaExpressionNodeData, EvaluationError};
+
+        let evaluate = |text: &str| {
+            let function = BmaUpdateFunction::try_from(text).unwrap();
+            function.evaluate_raw(&BTreeMap::from([(1, d(0))]))
+        };
+        assert_eq!(evaluate("1 / var(1)"), Err(EvaluationError::DivisionByZero));
+        assert_eq!(
+            evaluate("1 + var(2)"),
+            Err(EvaluationError::MissingInput { var_id: 2 })
+        );
+        // The error of the left-most argument is reported.
+        assert_eq!(
+            evaluate("min(1, var(3), 1 / 0)"),
+            Err(EvaluationError::MissingInput { var_id: 3 })
+        );
+        for function in [AggregateFn::Min, AggregateFn::Max, AggregateFn::Avg] {
+            let empty = BmaExpressionNodeData::Aggregation(function, Vec::new());
+            assert_eq!(
+                BmaUpdateFunction::from(empty).evaluate_raw(&BTreeMap::new()),
+                Err(EvaluationError::EmptyAggregation {
+                    function: function.to_string()
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn order_of_arguments_is_kept() {
+        for (text, expected) in [
+            ("7 - 2", 5),
+            ("(7 - 2) - (3 - 1)", 3),
+            ("12 / 3 / 2", 2),
+            ("avg(1, 2 + 1, 5) - min(4, 2) + max(1, 6 / 2)", 4),
+            ("ceil(3 / 2) + floor(3 / 2) + abs(1 - 4)", 6),
+        ] {
+            let function = BmaUpdateFunction::try_from(text).unwrap();
+            assert_eq!(function.evaluate_raw(&BTreeMap::new()), Ok(d(expected)));
+        }
+    }
+
+    #[test]
+    fn evaluation_errors_of_a_network() {
+        use crate::update_function::EvaluationError as E;
+        use crate::{BmaNetwork, BmaRelationship, BmaVariable, Formula};
+
+        let function = |text: &str| Some(BmaUpdateFunction::try_from(text).unwrap());
+        let invalid = BmaUpdateFunction::try_from("1 +").unwrap_err();
+        let network = BmaNetwork::new(
+            vec![
+                BmaVariable::new_boolean(1, "missing", None),
+                BmaVariable::from_parts(
+                    2,
+                    "invalid".to_string(),
+                    (0, 1),
+                    Some(Formula::Invalid(invalid.clone())),
+                ),
+                BmaVariable::new_boolean(3, "division", function("1 / 0")),
+                BmaVariable::new(4, "negative", (2, 2), function("0 - 1")),
+                BmaVariable::new(
+                    5,
+                    "negative_constant",
+                    (2, 2),
+                    Some(BmaUpdateFunction::mk_constant(-1)),
+                ),
+                BmaVariable::new(6, "mismatch", (2, 2), function("1")),
+                BmaVariable::new_boolean(7, "orphan", None),
+            ],
+            vec![BmaRelationship::new_activator(1, 42, 7)],
+        );
+        let no_input = BTreeMap::new();
+
+        assert_eq!(
+            network.evaluate(42, &no_input),
+            Err(E::UnknownVariable { var_id: 42 })
+        );
+        assert_eq!(
+            network.evaluate(3, &BTreeMap::from([(42, 1)])),
+            Err(E::UnknownVariable { var_id: 42 })
+        );
+        assert_eq!(
+            network.evaluate(1, &no_input),
+            Err(E::MissingUpdateFunction { var_id: 1 })
+        );
+        assert_eq!(network.evaluate(3, &no_input), Err(E::DivisionByZero));
+        let invalid_formula = E::InvalidFormula {
+            var_id: 2,
+            source: Box::new(invalid),
+        };
+        assert_eq!(network.evaluate(2, &no_input), Err(invalid_formula.clone()));
+
+        assert_eq!(network.build_function_table(2), Err(invalid_formula));
+        assert_eq!(
+            network.build_function_table(42),
+            Err(E::UnknownVariable { var_id: 42 })
+        );
+        assert_eq!(
+            network.build_function_table(7),
+            Err(E::UnknownVariable { var_id: 42 })
+        );
+        assert_eq!(
+            network.build_function_table(3),
+            Err(E::Evaluation {
+                expression: "(1 / 0)".to_string(),
+                source: Box::new(E::DivisionByZero)
+            })
+        );
+        // A constant variable takes its only level when the function is not a literal.
+        assert_eq!(
+            network.build_function_table(4),
+            Ok(vec![(BTreeMap::new(), 2)])
+        );
+        assert_eq!(
+            network.build_function_table(5),
+            Err(E::NegativeConstant { value: -1 })
+        );
+        assert_eq!(
+            network.build_function_table(6),
+            Err(E::ConstantMismatch { value: 1, level: 2 })
+        );
     }
 }

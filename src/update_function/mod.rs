@@ -22,6 +22,9 @@ pub(crate) use expression_default_builder::create_default_update_fn;
 pub use bma_update_function_evaluation::{EvaluationError, FunctionTable};
 
 #[cfg(test)]
+mod deep_formula_tests;
+
+#[cfg(test)]
 mod tests {
     use crate::update_function::BmaUpdateFunction;
     use crate::{BmaLayout, BmaModel, BmaNetwork, BmaRelationship, BmaVariable};
