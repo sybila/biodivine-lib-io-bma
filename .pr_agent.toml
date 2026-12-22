@@ -10,9 +10,6 @@
 # Spend more reasoning on each request: slower and more expensive, but more thorough. Only
 # applies to models that support a reasoning effort.
 reasoning_effort = "high"
-# Retry a failed request (e.g. a dropped connection) once instead of four times. On a large pull
-# request each attempt can take many minutes, so four retries look like a frozen job.
-num_retries = 1
 
 [ignore]
 # Sample models and test fixtures: reviewing the code that reads them is enough. The lock file
