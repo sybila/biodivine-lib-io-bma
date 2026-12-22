@@ -4,6 +4,7 @@ use crate::{
     BmaLayoutContainer, BmaLayoutContainerError, BmaLayoutVariable, BmaLayoutVariableError,
     BmaModel, ContextualValidation,
 };
+use cancel_this::{Cancellable, is_cancelled};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use std::collections::BTreeMap;
@@ -260,16 +261,18 @@ impl BmaLayoutError {
 impl ContextualValidation<BmaModel> for BmaLayout {
     type Error = BmaLayoutError;
 
-    fn validate(&self, context: &BmaModel) -> Vec<Self::Error> {
+    fn validate(&self, context: &BmaModel) -> Cancellable<Vec<Self::Error>> {
         let mut errors = Vec::new();
         for var in &self.variables {
-            errors.extend(var.validate(context).into_iter().map(Into::into));
+            is_cancelled!()?;
+            errors.extend(var.validate(context)?.into_iter().map(Into::into));
         }
 
         for container in &self.containers {
-            errors.extend(container.validate(self).into_iter().map(Into::into));
+            is_cancelled!()?;
+            errors.extend(container.validate(self)?.into_iter().map(Into::into));
         }
-        errors
+        Ok(errors)
     }
 }
 
@@ -283,7 +286,7 @@ mod tests {
     fn default_layout_is_valid() {
         let layout = BmaLayout::default();
         let model = BmaModel::new(BmaNetwork::default(), layout.clone(), BTreeMap::default());
-        assert_eq!(layout.validate(&model), vec![]);
+        assert_eq!(layout.validate(&model).unwrap(), vec![]);
     }
 
     #[test]
@@ -291,13 +294,13 @@ mod tests {
         let network = simple_network();
         let layout = simple_layout();
         let model = BmaModel::new(network, layout.clone(), BTreeMap::default());
-        assert_eq!(layout.validate(&model), vec![]);
+        assert_eq!(layout.validate(&model).unwrap(), vec![]);
     }
 
     #[test]
     fn description_empty() {
         let layout = BmaLayout::default();
         let model = BmaModel::new(simple_network(), layout.clone(), BTreeMap::default());
-        assert_eq!(layout.validate(&model), vec![]);
+        assert_eq!(layout.validate(&model).unwrap(), vec![]);
     }
 }

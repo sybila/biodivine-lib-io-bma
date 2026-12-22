@@ -1,5 +1,7 @@
 use crate::Severity;
-use crate::update_function::{BmaUpdateFunction, FunctionTable, InvalidBmaExpression};
+use crate::update_function::{
+    BmaUpdateFunction, EvaluationError, FunctionTable, InvalidBmaExpression,
+};
 use crate::utils::is_unique_id;
 use crate::{BmaNetwork, ContextualValidation, RelationshipType};
 use BmaVariableError::{
@@ -7,10 +9,9 @@ use BmaVariableError::{
     UpdateFunctionRegulatorInvalid,
 };
 use RelationshipType::{Activator, Inhibitor};
+use cancel_this::{Cancellable, is_cancelled};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// A discrete variable identified by an integer `id`. Each [`BmaVariable`] consists
@@ -359,7 +360,7 @@ impl RegulatorErrorType {
 impl ContextualValidation<BmaNetwork> for BmaVariable {
     type Error = BmaVariableError;
 
-    fn validate(&self, context: &BmaNetwork) -> Vec<Self::Error> {
+    fn validate(&self, context: &BmaNetwork) -> Cancellable<Vec<Self::Error>> {
         let mut errors = Vec::new();
         // Ensure that the variable range is a valid interval (start <= end).
         // Single-value ranges are allowed.
@@ -394,9 +395,9 @@ impl ContextualValidation<BmaNetwork> for BmaVariable {
         if self.has_constant_range() {
             validate_constant_variable_update(self, &regulators, &mut errors);
         } else {
-            validate_dynamic_variable_update(context, self, &regulators, &mut errors);
+            validate_dynamic_variable_update(context, self, &regulators, &mut errors)?;
         }
-        errors
+        Ok(errors)
     }
 }
 
@@ -405,7 +406,7 @@ fn validate_dynamic_variable_update(
     variable: &BmaVariable,
     regulators: &[u32],
     errors: &mut Vec<BmaVariableError>,
-) {
+) -> Cancellable<()> {
     // For non-constant variables, we need to make sure they use valid regulators
     // and have a "reasonable" update function.
 
@@ -439,7 +440,7 @@ fn validate_dynamic_variable_update(
 
     // If the regulators are incorrect, no need to validate the function table.
     if !has_valid_regulators {
-        return;
+        return Ok(());
     }
 
     // Also, do not try to validate function table if the formula is already
@@ -449,21 +450,19 @@ fn validate_dynamic_variable_update(
             .build_default_update_function(variable.id())
             .to_string(),
         Some(Formula::Valid(formula)) => formula.to_string(),
-        Some(Formula::Invalid(_)) => return,
+        Some(Formula::Invalid(_)) => return Ok(()),
     };
 
     // 2. All declared regulations have valid monotonicity and essentiality.
 
-    // A cancelled computation would be reported as a problem of the model, so the validation
-    // does not react to cancellation triggers.
-    let function_table = cancel_this::never(|| context.build_function_table(variable.id()));
-    match function_table {
+    match context.build_function_table(variable.id()) {
+        Err(EvaluationError::Cancelled(cancelled)) => return Err(cancelled),
         Err(error) => errors.push(CannotBuildFunctionTable {
             id: variable.id(),
             error: error.to_string(),
             expression,
         }),
-        Ok(mut function_table) => {
+        Ok(function_table) => {
             let declared_activators: Vec<u32> = context
                 .regulators(variable.id(), &Some(Activator))
                 .collect();
@@ -482,7 +481,7 @@ fn validate_dynamic_variable_update(
                     continue;
                 }
 
-                let observed = infer_relationship_type(&mut function_table, *reg_var);
+                let observed = infer_relationship_type(&function_table, *reg_var)?;
                 if observed.is_empty() {
                     errors.push(UpdateFunctionRegulatorInvalid {
                         id: variable.id(),
@@ -510,6 +509,7 @@ fn validate_dynamic_variable_update(
             }
         }
     }
+    Ok(())
 }
 
 /// Validate the update function of a single constant variable.
@@ -557,51 +557,28 @@ fn validate_constant_variable_update(
 /// is non-monotonic, the result contains both relationship types (activation, inhibition).
 /// Otherwise, only one relationship type is returned.
 ///
-/// The reason why we need a mutable reference to `table` is that we need to sort it. Otherwise,
-/// it is not modified.
-fn infer_relationship_type(table: &mut FunctionTable, regulator: u32) -> Vec<RelationshipType> {
-    // If there is at least one regulator, the table should have at least two entries.
-    // If that's not the case, there are no regulators and that means this one is unused.
-    if table.len() <= 1 {
-        return vec![];
-    }
-
-    // Gather all other regulators (arbitrary order is fine)
-    let mut regulator_ordering = table[0]
-        .0
-        .keys()
-        .copied()
-        .filter(|it| *it != regulator)
-        .collect::<Vec<_>>();
-    // Tested regulator then comes first.
-    regulator_ordering.insert(0, regulator);
-
-    // Sort the table so that the "primary key" for the input valuations is the regulator.
-    table.sort_by(|(v1, _), (v2, _)| compare_two_inputs(v1, v2, &regulator_ordering));
-
-    // Compute the domain size (first entry should have the lowest and last
-    // entry the greatest level)
-    let min_level = table[0].0.get(&regulator).copied().unwrap();
-    let max_level = table[table.len() - 1].0.get(&regulator).copied().unwrap();
-    let domain_size = usize::try_from(max_level - min_level + 1).unwrap();
-
-    // Table length should be divisible by domain size.
-    assert_eq!(table.len() % domain_size, 0);
-
-    let skip_by = table.len() / domain_size;
+/// The table must have the row order of [`BmaNetwork::build_function_table`].
+fn infer_relationship_type(
+    table: &FunctionTable,
+    regulator: u32,
+) -> Cancellable<Vec<RelationshipType>> {
+    // The rows are in lexicographic order. The distance of two rows that only differ by one level
+    // of the regulator is therefore the same everywhere, and the first such pair starts at row 0.
+    let Some(distance) = table
+        .iter()
+        .position(|(inputs, _)| inputs[&regulator] != table[0].0[&regulator])
+    else {
+        return Ok(vec![]); // The regulator only has one level.
+    };
 
     let mut is_activation = false;
     let mut is_inhibition = false;
-
-    for i in 0..(table.len() - skip_by) {
-        let j = i + skip_by;
-        let out_i = table[i].1;
-        let out_j = table[j].1;
-        if out_i < out_j {
-            is_activation = true;
-        }
-        if out_i > out_j {
-            is_inhibition = true;
+    for ((inputs, output), (next_inputs, next_output)) in table.iter().zip(&table[distance..]) {
+        is_cancelled!()?;
+        // Otherwise, the regulator already has its highest level in the first row.
+        if next_inputs[&regulator] > inputs[&regulator] {
+            is_activation |= output < next_output;
+            is_inhibition |= output > next_output;
         }
     }
 
@@ -612,26 +589,7 @@ fn infer_relationship_type(table: &mut FunctionTable, regulator: u32) -> Vec<Rel
     if is_inhibition {
         result.push(Inhibitor);
     }
-
-    result
-}
-
-/// Compare two input valuations using the given variable ordering. Variables not present
-/// in the ordering will not be considered in the comparison.
-fn compare_two_inputs(
-    a: &BTreeMap<u32, u32>,
-    b: &BTreeMap<u32, u32>,
-    priority: &[u32],
-) -> Ordering {
-    for var in priority {
-        let a_val = a.get(var).unwrap();
-        let b_val = b.get(var).unwrap();
-        let ord = a_val.cmp(b_val);
-        if ord != Ordering::Equal {
-            return ord;
-        }
-    }
-    Ordering::Equal
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -694,7 +652,7 @@ mod tests {
     fn default_variable_is_valid() {
         let variable = BmaVariable::default();
         let network = network_for_variable(&variable);
-        assert_eq!(variable.validate(&network), vec![]);
+        assert_eq!(variable.validate(&network).unwrap(), vec![]);
     }
 
     #[test]
@@ -705,7 +663,7 @@ mod tests {
     fn cannot_validate_when_not_in_network() {
         let variable = BmaVariable::default();
         let network = BmaNetwork::default();
-        assert_eq!(variable.validate(&network), vec![]);
+        assert_eq!(variable.validate(&network).unwrap(), vec![]);
     }
 
     #[test]
@@ -713,7 +671,7 @@ mod tests {
         let variable = BmaVariable::new_boolean(0, "", None);
         let network = network_for_variable(&variable);
 
-        assert_eq!(variable.validate(&network), vec![]);
+        assert_eq!(variable.validate(&network).unwrap(), vec![]);
     }
 
     /// Empty ranges are allowed (represents a constant variable).
@@ -722,7 +680,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (1, 1), None);
         let network = network_for_variable(&variable);
 
-        assert_eq!(variable.validate(&network), vec![]);
+        assert_eq!(variable.validate(&network).unwrap(), vec![]);
     }
 
     /// Invalid ranges are not allowed.
@@ -731,7 +689,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (3, 1), None);
         let network = network_for_variable(&variable);
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![RangeInvalid {
@@ -749,7 +707,7 @@ mod tests {
         let network =
             BmaNetwork::from_parts(String::new(), vec![v1.clone(), v2.clone()], Vec::new());
 
-        let issues = v1.validate(&network);
+        let issues = v1.validate(&network).unwrap();
         assert_eq!(issues, vec![IdNotUnique { id: 0 }]);
     }
 
@@ -758,7 +716,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (3, 3), None);
         let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 2, 0));
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![ConstantWithRegulators {
@@ -775,7 +733,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (3, 3), Some(update));
         let network = network_for_variable(&variable);
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![ConstantWithUpdateFunction {
@@ -792,7 +750,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 2, 0));
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -810,7 +768,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_for_variable(&variable);
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -828,7 +786,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 0, 0));
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -846,7 +804,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 0, 0));
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -864,7 +822,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_for_variable(&variable);
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![CannotBuildFunctionTable {
@@ -882,7 +840,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_with_relationship(&variable, BmaRelationship::new_inhibitor(0, 0, 0));
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -914,7 +872,7 @@ mod tests {
             ],
         );
 
-        let issues = variable.validate(&network);
+        let issues = variable.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {

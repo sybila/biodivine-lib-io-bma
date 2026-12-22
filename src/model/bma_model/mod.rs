@@ -7,6 +7,7 @@ use crate::{BmaFormatError, Severity};
 use crate::{
     BmaLayout, BmaLayoutError, BmaNetwork, BmaNetworkError, ContextualValidation, Validation,
 };
+use cancel_this::Cancellable;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use std::cmp::max;
@@ -233,11 +234,11 @@ impl BmaModelError {
 
 impl Validation for BmaModel {
     type Error = BmaModelError;
-    fn validate(&self) -> Vec<Self::Error> {
+    fn validate(&self) -> Cancellable<Vec<Self::Error>> {
         let mut errors = Vec::new();
-        errors.extend(self.network.validate().into_iter().map(Into::into));
-        errors.extend(self.layout.validate(self).into_iter().map(Into::into));
-        errors
+        errors.extend(self.network.validate()?.into_iter().map(Into::into));
+        errors.extend(self.layout.validate(self)?.into_iter().map(Into::into));
+        Ok(errors)
     }
 }
 
@@ -263,7 +264,7 @@ mod tests {
     #[test]
     fn default_model_is_valid() {
         let model = BmaModel::default();
-        assert_eq!(model.validate(), vec![]);
+        assert_eq!(model.validate().unwrap(), vec![]);
     }
 
     #[test]
@@ -273,7 +274,7 @@ mod tests {
             layout: simple_layout(),
             metadata: BTreeMap::default(),
         };
-        assert_eq!(model.validate(), vec![]);
+        assert_eq!(model.validate().unwrap(), vec![]);
         assert!(!model.is_boolean());
         assert_eq!(model.max_variable_level(), 3);
     }
@@ -343,7 +344,7 @@ mod tests {
             Layout(Container(BmaLayoutContainerError::IdNotUnique { id: 4 })),
         ];
 
-        let issues = model.validate();
+        let issues = model.validate().unwrap();
         assert_eq!(issues, expected);
     }
 

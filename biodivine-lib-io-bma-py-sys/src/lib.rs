@@ -21,7 +21,7 @@
 //! Arguments can also be `int` or `float`.
 //!
 //! Building a function table and validation can take long for a variable with many regulators, so
-//! they release the GIL. Ctrl+C interrupts building a function table.
+//! they release the GIL, and Ctrl+C interrupts them.
 //!
 //! # Example
 //!

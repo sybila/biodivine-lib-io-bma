@@ -446,8 +446,11 @@ impl PyBmaNetwork {
 
     /// Check the network, and return every problem that was found, in the same form as
     /// `BmaModel.validate`.
+    ///
+    /// Raises:
+    ///     KeyboardInterrupt: if a signal handler raised an exception of any type.
     fn validate<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
-        let problems = py.detach(|| self.inner.validate());
+        let problems = py.detach(|| cancel_this::on_python(|| self.inner.validate()))?;
         problems_to_dicts(py, problems)
     }
 
@@ -708,8 +711,14 @@ impl PyBmaModel {
     /// Each problem is a dictionary with a `code` (a stable kebab-case name of the kind of the
     /// problem), a `severity` (`"error"` or `"warning"`), a `message`, and the identifier of the
     /// affected object as `variable_id`, `relationship_id` or `container_id`.
+    ///
+    /// The validation can take long for a variable with many regulators. Other threads can run
+    /// during the computation, and Ctrl+C interrupts it.
+    ///
+    /// Raises:
+    ///     KeyboardInterrupt: if a signal handler raised an exception of any type.
     fn validate<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
-        let problems = py.detach(|| self.inner.validate());
+        let problems = py.detach(|| cancel_this::on_python(|| self.inner.validate()))?;
         problems_to_dicts(py, problems)
     }
 

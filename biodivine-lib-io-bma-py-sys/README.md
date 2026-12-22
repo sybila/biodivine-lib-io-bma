@@ -16,7 +16,7 @@ extension of the `biodivine-py` repository calls to build its `biodivine_sys.io_
 | the error types | the exception hierarchy `BmaError` ← `BmaFormatError` (carries `kind`), `EvaluationError` (carries `kind` and the data of the failure), `InvalidExpressionError` (carries `expression`, `position`, `message`), `BmaEditError` |
 
 Building a function table and validation can take long for a variable with many regulators, so they
-release the GIL. Ctrl+C interrupts building a function table; `tests/cancellation.rs` checks both.
+release the GIL, and Ctrl+C interrupts them. `tests/cancellation.rs` checks this.
 
 ## Verifying
 

@@ -220,7 +220,7 @@ mod tests {
     }
 
     fn validate_model(path: &str, model: &BmaModel, expected: &HashMap<&'static str, usize>) {
-        let errors = model.validate();
+        let errors = model.validate().unwrap();
         println!("\tValidation errors: {}", errors.len());
 
         let mut is_ok = false;

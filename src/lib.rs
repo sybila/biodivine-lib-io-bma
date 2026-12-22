@@ -29,7 +29,7 @@
 //! }"#;
 //!
 //! let mut model = BmaModel::from_json_string(json)?;
-//! assert!(model.validate().is_empty());
+//! assert!(model.validate()?.is_empty());
 //!
 //! model.network_mut().populate_missing_functions();
 //!

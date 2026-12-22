@@ -2,6 +2,7 @@ use crate::Decimal;
 use crate::Severity;
 use crate::utils::is_unique_id;
 use crate::{BmaLayout, ContextualValidation};
+use cancel_this::Cancellable;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -120,7 +121,7 @@ impl BmaLayoutContainerError {
 impl ContextualValidation<BmaLayout> for BmaLayoutContainer {
     type Error = BmaLayoutContainerError;
 
-    fn validate(&self, context: &BmaLayout) -> Vec<Self::Error> {
+    fn validate(&self, context: &BmaLayout) -> Cancellable<Vec<Self::Error>> {
         let mut errors = Vec::new();
         // Ensure that the container id is unique within the enclosing BmaLayout.
         let Ok(is_unique) = is_unique_id(context.containers(), self, BmaLayoutContainer::id) else {
@@ -132,7 +133,7 @@ impl ContextualValidation<BmaLayout> for BmaLayoutContainer {
         if !is_unique {
             errors.push(BmaLayoutContainerError::IdNotUnique { id: self.id });
         }
-        errors
+        Ok(errors)
     }
 }
 
@@ -154,7 +155,7 @@ mod tests {
     fn default_is_valid() {
         let container = BmaLayoutContainer::default();
         let layout = make_layout_for_container(&container);
-        assert_eq!(container.validate(&layout), vec![]);
+        assert_eq!(container.validate(&layout).unwrap(), vec![]);
     }
 
     #[test]
@@ -164,7 +165,7 @@ mod tests {
             ..Default::default()
         };
         let layout = make_layout_for_container(&container);
-        assert_eq!(container.validate(&layout), vec![]);
+        assert_eq!(container.validate(&layout).unwrap(), vec![]);
     }
 
     #[test]
@@ -172,7 +173,7 @@ mod tests {
         let container = BmaLayoutContainer::default();
         let mut layout = make_layout_for_container(&container);
         layout.containers_mut().push(container.clone());
-        let issues = container.validate(&layout);
+        let issues = container.validate(&layout).unwrap();
         assert_eq!(issues, vec![BmaLayoutContainerError::IdNotUnique { id: 0 }]);
     }
 
@@ -185,6 +186,6 @@ mod tests {
         let container = BmaLayoutContainer::default();
         let mut layout = make_layout_for_container(&container);
         layout.containers_mut().clear();
-        assert_eq!(container.validate(&layout), vec![]);
+        assert_eq!(container.validate(&layout).unwrap(), vec![]);
     }
 }

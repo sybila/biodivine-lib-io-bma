@@ -1,3 +1,4 @@
+use cancel_this::Cancellable;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 
@@ -31,8 +32,10 @@ pub trait ContextualValidation<Context> {
 
     /// Check this object within the given `context`, and return all problems that were found, in a
     /// deterministic order. The list is empty when there are none.
-    #[must_use]
-    fn validate(&self, context: &Context) -> Vec<Self::Error>;
+    ///
+    /// The result is an error only when a trigger of the [`cancel_this`] crate stops the
+    /// validation, see [`Validation::validate`].
+    fn validate(&self, context: &Context) -> Cancellable<Vec<Self::Error>>;
 }
 
 /// Validation of an object that does not depend on anything else, such as a whole model.
@@ -47,8 +50,12 @@ pub trait Validation {
     ///
     /// Each problem has a [`Severity`], so a model with a non-empty list can still be usable. See
     /// for example [`BmaModelError::severity`](crate::BmaModelError::severity).
-    #[must_use]
-    fn validate(&self) -> Vec<Self::Error>;
+    ///
+    /// The validation of an update function can take long when the variable has many regulators.
+    /// It can be stopped with the triggers of the [`cancel_this`] crate, for example with a
+    /// timeout. The result is an error only in this case; problems of the model are always in the
+    /// list.
+    fn validate(&self) -> Cancellable<Vec<Self::Error>>;
 }
 
 #[cfg(test)]
@@ -66,7 +73,7 @@ mod tests {
             r#"{{"Model": {{"Variables": [{variables}], "Relationships": [{relationships}]}}, "Layout": {layout}}}"#
         );
         let model = BmaModel::from_json_string(&json).unwrap();
-        let issues = model.validate();
+        let issues = model.validate().unwrap();
         issues.iter().map(|it| (it.code(), it.severity())).collect()
     }
 

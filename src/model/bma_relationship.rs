@@ -1,6 +1,7 @@
 use crate::Severity;
 use crate::utils::is_unique_id;
 use crate::{BmaNetwork, BmaVariable, ContextualValidation};
+use cancel_this::Cancellable;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
 
@@ -133,7 +134,7 @@ impl BmaRelationship {
 impl ContextualValidation<BmaNetwork> for BmaRelationship {
     type Error = BmaRelationshipError;
 
-    fn validate(&self, context: &BmaNetwork) -> Vec<Self::Error> {
+    fn validate(&self, context: &BmaNetwork) -> Cancellable<Vec<Self::Error>> {
         let mut errors = Vec::new();
         // Ensure that regulator and target exist in the enclosing BmaNetwork.
 
@@ -171,7 +172,7 @@ impl ContextualValidation<BmaNetwork> for BmaRelationship {
                 value: value.clone(),
             });
         }
-        errors
+        Ok(errors)
     }
 }
 
@@ -294,7 +295,7 @@ mod tests {
     fn cannot_validate_when_not_in_network() {
         let relationship = BmaRelationship::default();
         let network = BmaNetwork::default();
-        assert_eq!(relationship.validate(&network), vec![]);
+        assert_eq!(relationship.validate(&network).unwrap(), vec![]);
     }
 
     #[test]
@@ -302,7 +303,7 @@ mod tests {
         let v = BmaVariable::default();
         let r = BmaRelationship::default();
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
-        assert_eq!(r.validate(&network), vec![]);
+        assert_eq!(r.validate(&network).unwrap(), vec![]);
     }
 
     #[test]
@@ -311,7 +312,7 @@ mod tests {
         let r = BmaRelationship::new_activator(0, 1, 0);
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
 
-        let issues = r.validate(&network);
+        let issues = r.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![BmaRelationshipError::RegulatorVariableNotFound {
@@ -327,7 +328,7 @@ mod tests {
         let r = BmaRelationship::new_activator(0, 0, 1);
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
 
-        let issues = r.validate(&network);
+        let issues = r.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![BmaRelationshipError::TargetVariableNotFound {
@@ -343,7 +344,7 @@ mod tests {
         let r = BmaRelationship::default();
         let network = BmaNetwork::new(vec![v], vec![r.clone(), r.clone()]);
 
-        let issues = r.validate(&network);
+        let issues = r.validate(&network).unwrap();
         assert_eq!(issues, vec![BmaRelationshipError::IdNotUnique { id: 0 }]);
     }
 }

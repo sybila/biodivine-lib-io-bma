@@ -788,15 +788,14 @@ mod tests {
         assert!(matches!(result, Err(EvaluationError::Cancelled(_))));
     }
 
-    /// A cancellation is not a problem of the model, so a validation never reports it.
+    /// A cancellation is not reported as a problem of the model.
     #[test]
-    fn validation_ignores_cancellation() {
-        let network = network_with_regulators(2);
-        let trigger = cancel_this::CancelAtomic::new();
-        trigger.cancel();
-        let problems: Result<_, cancel_this::Cancelled> =
-            cancel_this::on_atomic(trigger, || Ok(network.validate()));
-        assert_eq!(problems.unwrap(), network.validate());
+    fn validation_can_be_cancelled() {
+        assert_eq!(network_with_regulators(2).validate(), Ok(vec![]));
+        let large = network_with_regulators(20);
+        let timeout = std::time::Duration::from_millis(20);
+        let result = cancel_this::on_timeout(timeout, || large.validate());
+        assert!(result.is_err());
     }
 
     #[test]

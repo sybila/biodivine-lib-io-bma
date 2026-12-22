@@ -57,11 +57,12 @@ The API rules shared by the Biodivine model format libraries:
 - Public types implement `Debug`, `Clone`, `PartialEq` (and `Eq`, `Hash` where possible) and
   are `Send + Sync`. Third-party types do not appear in public signatures. The
   exceptions are `rust_decimal::Decimal`, which this crate re-exports, and
-  `cancel_this::Cancelled` in `EvaluationError`.
+  `cancel_this::Cancelled` for the operations that can be cancelled.
 - Errors implement `Error`, `Send`, `Sync`, `'static` and carry data, not only text.
   Diagnostic messages say what is wrong, where, and what was expected.
 - `validate` returns a list of all problems, in a deterministic order; an empty list means that
-  there are none. Each problem has a stable kebab-case code, a severity, a message, and the
+  there are none. The list is in a `Cancellable`, whose error only means that the validation was
+  cancelled. Each problem has a stable kebab-case code, a severity, a message, and the
   identity of the affected object. A new kind of problem is added to the table in the
   documentation of `BmaModelError`.
 - A function that may panic is not public for input that comes from a file.

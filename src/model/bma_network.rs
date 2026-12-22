@@ -6,6 +6,7 @@ use crate::{
     BmaRelationship, BmaVariable, BmaVariableError, ContextualValidation, RelationshipType,
     Validation,
 };
+use cancel_this::{Cancellable, is_cancelled};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use thiserror::Error;
@@ -314,18 +315,20 @@ impl BmaNetworkError {
 impl Validation for BmaNetwork {
     type Error = BmaNetworkError;
 
-    fn validate(&self) -> Vec<Self::Error> {
+    fn validate(&self) -> Cancellable<Vec<Self::Error>> {
         let mut errors = Vec::new();
         // Check all variables.
         for var in &self.variables {
-            errors.extend(var.validate(self).into_iter().map(Into::into));
+            is_cancelled!()?;
+            errors.extend(var.validate(self)?.into_iter().map(Into::into));
         }
 
         // Check all relationships.
         for relationship in &self.relationships {
-            errors.extend(relationship.validate(self).into_iter().map(Into::into));
+            is_cancelled!()?;
+            errors.extend(relationship.validate(self)?.into_iter().map(Into::into));
         }
-        errors
+        Ok(errors)
     }
 }
 
@@ -338,13 +341,13 @@ mod tests {
     #[test]
     fn default_network_is_valid() {
         let network = BmaNetwork::default();
-        assert_eq!(network.validate(), vec![]);
+        assert_eq!(network.validate().unwrap(), vec![]);
     }
 
     #[test]
     fn simple_network_is_valid() {
         let network = simple_network();
-        assert_eq!(network.validate(), vec![]);
+        assert_eq!(network.validate().unwrap(), vec![]);
     }
 
     /// The regulators iterate in a deterministic (increasing id) order, each once,

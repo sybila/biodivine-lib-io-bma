@@ -2,6 +2,7 @@ use crate::Decimal;
 use crate::Severity;
 use crate::utils::is_unique_id;
 use crate::{BmaModel, ContextualValidation};
+use cancel_this::Cancellable;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::skip_serializing_none;
 use std::fmt::{Display, Formatter};
@@ -254,7 +255,7 @@ impl BmaLayoutVariableError {
 impl ContextualValidation<BmaModel> for BmaLayoutVariable {
     type Error = BmaLayoutVariableError;
 
-    fn validate(&self, context: &BmaModel) -> Vec<Self::Error> {
+    fn validate(&self, context: &BmaModel) -> Cancellable<Vec<Self::Error>> {
         let mut errors = Vec::new();
         if let Some(bma_var) = context.network().find_variable(self.id) {
             // Ensure that constant variables have the correct type.
@@ -312,7 +313,7 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
                 value: value.clone(),
             });
         }
-        errors
+        Ok(errors)
     }
 }
 
@@ -335,21 +336,21 @@ mod tests {
     fn default_variable_is_valid() {
         let l_var = BmaLayoutVariable::default();
         let model = make_model_for_variable(&l_var);
-        assert_eq!(l_var.validate(&model), vec![]);
+        assert_eq!(l_var.validate(&model).unwrap(), vec![]);
     }
 
     #[test]
     fn blank_name() {
         let l_var = BmaLayoutVariable::default();
         let model = make_model_for_variable(&l_var);
-        assert_eq!(l_var.validate(&model), vec![]);
+        assert_eq!(l_var.validate(&model).unwrap(), vec![]);
     }
 
     #[test]
     fn blank_description() {
         let l_var = BmaLayoutVariable::default();
         let model = make_model_for_variable(&l_var);
-        assert_eq!(l_var.validate(&model), vec![]);
+        assert_eq!(l_var.validate(&model).unwrap(), vec![]);
     }
 
     #[test]
@@ -363,7 +364,7 @@ mod tests {
         // Here, validation should actually panic, because we are validating a variable
         // which does not belong to the model (the model holds the entry with id 5).
         let other = BmaLayoutVariable::new(3, "", None);
-        let _ = other.validate(&model);
+        let _ = other.validate(&model).unwrap();
     }
 
     #[test]
@@ -371,7 +372,7 @@ mod tests {
         let l_var = BmaLayoutVariable::new(5, "", None);
         let mut model = make_model_for_variable(&l_var);
         model.network_mut().variables_mut().clear();
-        let issues = l_var.validate(&model);
+        let issues = l_var.validate(&model).unwrap();
         assert_eq!(
             issues,
             vec![BmaLayoutVariableError::VariableNotFound { id: 5 }]
@@ -382,7 +383,7 @@ mod tests {
     fn unknown_container() {
         let l_var = BmaLayoutVariable::new(0, "", Some(5));
         let model = make_model_for_variable(&l_var);
-        let issues = l_var.validate(&model);
+        let issues = l_var.validate(&model).unwrap();
         assert_eq!(
             issues,
             vec![BmaLayoutVariableError::ContainerNotFound {
@@ -397,7 +398,7 @@ mod tests {
         let l_var = BmaLayoutVariable::new(5, "", None);
         let mut model = make_model_for_variable(&l_var);
         model.layout_mut().variables_mut().push(l_var.clone());
-        let issues = l_var.validate(&model);
+        let issues = l_var.validate(&model).unwrap();
         assert_eq!(issues, vec![BmaLayoutVariableError::IdNotUnique { id: 5 }]);
     }
 
@@ -409,7 +410,7 @@ mod tests {
         model.network_mut().variables_mut()[0]
             .set_range((0, 4))
             .unwrap();
-        let issues = l_var.validate(&model);
+        let issues = l_var.validate(&model).unwrap();
         assert_eq!(
             issues,
             vec![BmaLayoutVariableError::InvalidVariableType {
@@ -428,7 +429,7 @@ mod tests {
         model.network_mut().variables_mut()[0]
             .set_range((4, 4))
             .unwrap();
-        let issues = l_var.validate(&model);
+        let issues = l_var.validate(&model).unwrap();
         assert_eq!(
             issues,
             vec![BmaLayoutVariableError::InvalidVariableType {

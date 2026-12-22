@@ -1,4 +1,5 @@
-//! Building a large function table lets other Python threads run, and a signal interrupts it.
+//! Building a large function table and validation let other Python threads run, and a signal
+//! interrupts them.
 //!
 //! Signal handlers only run on the thread that started the interpreter, so this file must contain
 //! a single test.
@@ -8,7 +9,7 @@ mod common;
 use pyo3::prelude::*;
 
 #[test]
-fn a_signal_interrupts_building_a_function_table() {
+fn a_signal_interrupts_long_operations() {
     Python::attach(|py| {
         let globals = pyo3::types::PyDict::new(py);
         let io = common::bma_module(py).expect("the module registers");
@@ -25,15 +26,18 @@ network = io.BmaNetwork(
 )
 
 # The timer thread can only send the signal if the computation releases the GIL.
-timer = threading.Timer(0.05, _thread.interrupt_main)
-timer.start()
-try:
-    network.build_function_table(0)
-except KeyboardInterrupt as error:
-    # Without cancellation, Python raises its own `KeyboardInterrupt` after the computation ends.
-    assert "CancelPython" in str(error), repr(error)
-else:
-    raise AssertionError("the signal did not interrupt the computation")
+model = io.BmaModel(network, io.BmaLayout(), None)
+for operation in (lambda: network.build_function_table(0), network.validate, model.validate):
+    timer = threading.Timer(0.05, _thread.interrupt_main)
+    timer.start()
+    try:
+        operation()
+    except KeyboardInterrupt as error:
+        # Without cancellation, Python raises its own `KeyboardInterrupt` after the operation.
+        assert "CancelPython" in str(error), repr(error)
+    else:
+        raise AssertionError("the signal did not interrupt the operation")
+    timer.join()
 "#;
         py.run(script, Some(&globals), None)
             .expect("the script runs");
