@@ -9,22 +9,22 @@ use BmaTokenData::{Aggregate, Atomic, Binary, TokenList, Unary};
 /// of risking a stack overflow, which in Rust aborts the whole process and cannot be
 /// caught.
 ///
+/// The limit also applies to the printed form of the parsed function. A long chain of
+/// operators has no nested groups, but it is printed with a group for every operator.
+/// The limit therefore guarantees that every accepted formula can be printed and read back.
+///
 /// The limit is far above anything a hand-written BMA formula reaches — the deepest
-/// formula among the repository's 52 models nests 7 levels — and far below what the
+/// formula among the repository's 52 models nests 7 levels — and far above what the
 /// library's own multi-valued-to-Boolean conversion produces for the large corpus
 /// models (the deepest there nests 10,194 levels), so those models still parse.
 pub(crate) const MAX_FORMULA_NESTING_DEPTH: usize = 20_000;
 
-/// A formula that nests groups at most this deeply and is at most this long is parsed
-/// on the caller's stack. Measured on a debug build with the default 2 MiB thread
-/// stack, the recursion overflows somewhere between 200 and 300 nesting levels; 128
-/// leaves a factor of about two. The length limit covers the other recursive shape —
-/// a long chain of binary operators recurses once per operator.
+/// A formula that nests groups at most this deeply is parsed on the caller's stack.
+/// Measured on a debug build with the default 2 MiB thread stack, the recursion overflows
+/// somewhere between 200 and 300 nesting levels; 128 leaves a factor of about two.
 const INLINE_NESTING_LIMIT: usize = 128;
-const INLINE_LENGTH_LIMIT: usize = 4096;
 
-/// Stack size of the dedicated thread that parses formulas too deep or too long for
-/// the caller's stack. Stack memory is reserved, not committed, so the cost of the
+/// Stack size of the dedicated thread that parses formulas too deep for the caller's stack. Stack memory is reserved, not committed, so the cost of the
 /// reservation is address space only. 512 MiB covers the 20,000-level limit with a
 /// wide margin even for debug builds (measured ~7 KiB of stack per nesting level).
 const DEEP_PARSE_STACK_SIZE: usize = 512 * 1024 * 1024;
@@ -52,7 +52,26 @@ fn parse_inline(
     variable_id_hint: &[(u32, String)],
 ) -> Result<BmaUpdateFunction, ParserError> {
     let tokens = try_tokenize_bma_formula(formula, variable_id_hint)?;
-    parse_bma_fn_tokens(&tokens)
+    let function = parse_bma_fn_tokens(&tokens)?;
+    // Every level of the printed form needs at least one character of the formula.
+    if formula.len() > MAX_FORMULA_NESTING_DEPTH {
+        check_nesting_depth(function.as_data().printed_nesting_depth())?;
+    }
+    Ok(function)
+}
+
+/// Refuses a formula in which groups nest `depth` levels deep, when that is too much.
+fn check_nesting_depth(depth: usize) -> Result<(), ParserError> {
+    if depth <= MAX_FORMULA_NESTING_DEPTH {
+        return Ok(());
+    }
+    Err(ParserError::at(
+        0,
+        format!(
+            "The formula nests groups {depth} levels deep (each operator of a chain counts as a \
+             group), above the maximum of {MAX_FORMULA_NESTING_DEPTH}"
+        ),
+    ))
 }
 
 // TODO: This should probably be a method
@@ -64,7 +83,7 @@ fn parse_inline(
 /// by either its ID or its name. We convert everything to IDs for easier processing.
 ///
 /// Formulas that nest groups deeper than [`MAX_FORMULA_NESTING_DEPTH`] are an error.
-/// Formulas that are deep or long but within the limit are parsed on a
+/// Formulas that are deep but within the limit are parsed on a
 /// dedicated thread with a large stack, because the recursive tokenizer and parser
 /// would otherwise overflow the caller's stack — a stack overflow aborts the process
 /// and cannot be caught.
@@ -73,21 +92,12 @@ pub fn parse_bma_formula(
     variable_id_hint: &[(u32, String)],
 ) -> Result<BmaUpdateFunction, ParserError> {
     let depth = max_nesting_depth(formula);
-    if depth > MAX_FORMULA_NESTING_DEPTH {
-        return Err(ParserError::at(
-            0,
-            format!(
-                "The formula nests groups {depth} levels deep, above the maximum of \
-                 {MAX_FORMULA_NESTING_DEPTH}; the parser is recursive descent and refuses \
-                 deeper formulas to avoid a stack overflow."
-            ),
-        ));
-    }
-    if depth <= INLINE_NESTING_LIMIT && formula.len() <= INLINE_LENGTH_LIMIT {
+    check_nesting_depth(depth)?;
+    if depth <= INLINE_NESTING_LIMIT {
         return parse_inline(formula, variable_id_hint);
     }
 
-    // Deep or long formula: parse on a thread with a large stack.
+    // Deep formula: parse on a thread with a large stack.
     let owned_formula = formula.to_string();
     let owned_hint = variable_id_hint.to_vec();
     let handle = std::thread::Builder::new()
@@ -114,42 +124,9 @@ pub fn parse_bma_formula(
     }
 }
 
-/// A utility function that allows us to properly handle empty token list errors.
-fn before_or_empty<F: Fn(&[BmaToken]) -> Result<BmaUpdateFunction, ParserError>>(
-    op: F,
-    split_at: usize,
-    tokens: &[BmaToken],
-) -> Result<BmaUpdateFunction, ParserError> {
-    let slice = &tokens[..split_at];
-    if slice.is_empty() {
-        let message = format!(
-            "Found nothing at the left-hand-side of operator `{}`",
-            tokens[split_at]
-        );
-        Err(ParserError::at(tokens[split_at].position, message))
-    } else {
-        op(slice)
-    }
-}
-
-fn after_or_empty<F: Fn(&[BmaToken]) -> Result<BmaUpdateFunction, ParserError>>(
-    op: F,
-    split_at: usize,
-    tokens: &[BmaToken],
-) -> Result<BmaUpdateFunction, ParserError> {
-    let slice = &tokens[(split_at + 1)..];
-    if slice.is_empty() {
-        let message = format!(
-            "Found nothing at the right-hand-side of operator `{}`",
-            tokens[split_at]
-        );
-        Err(ParserError::at(tokens[split_at].position, message))
-    } else {
-        op(slice)
-    }
-}
-
 /// Parse `tokens` of BMA update fn formula into an abstract syntax tree using recursive steps.
+///
+/// The recursion only follows the nested groups; a chain of operators is parsed in a loop.
 pub fn parse_bma_fn_tokens(tokens: &[BmaToken]) -> Result<BmaUpdateFunction, ParserError> {
     if tokens.is_empty() {
         Err(ParserError::at(0, "Expression is empty".to_string()))
@@ -158,45 +135,53 @@ pub fn parse_bma_fn_tokens(tokens: &[BmaToken]) -> Result<BmaUpdateFunction, Par
     }
 }
 
-/// Recursive parsing step 1: extract `-` and `+` operators.
+/// Parsing step 1: split the tokens at the `-` and `+` operators.
 fn parse_1_add_sub(tokens: &[BmaToken]) -> Result<BmaUpdateFunction, ParserError> {
-    let split_at = tokens.iter().rposition(|t| {
-        matches!(t.data, Binary(ArithOp::Plus)) || matches!(t.data, Binary(ArithOp::Minus))
-    });
-    if let Some(split_at) = split_at {
-        let Binary(op) = &tokens[split_at].data else {
-            unreachable!("Parser invariant: split token must be binary.")
-        };
-        Ok(BmaUpdateFunction::mk_arithmetic(
-            *op,
-            &before_or_empty(parse_1_add_sub, split_at, tokens)?,
-            &after_or_empty(parse_2_div_mul, split_at, tokens)?,
-        ))
-    } else {
-        parse_2_div_mul(tokens)
-    }
+    parse_chain(tokens, &[ArithOp::Plus, ArithOp::Minus], parse_2_div_mul)
 }
 
-/// Recursive parsing step 2: extract `/` and `*` operators.
+/// Parsing step 2: split the tokens at the `/` and `*` operators.
 fn parse_2_div_mul(tokens: &[BmaToken]) -> Result<BmaUpdateFunction, ParserError> {
-    let split_at = tokens.iter().rposition(|t| {
-        matches!(t.data, Binary(ArithOp::Div)) || matches!(t.data, Binary(ArithOp::Mult))
-    });
-    if let Some(split_at) = split_at {
-        let Binary(op) = &tokens[split_at].data else {
-            unreachable!("Parser invariant: split token must be binary.")
-        };
-        Ok(BmaUpdateFunction::mk_arithmetic(
-            *op,
-            &before_or_empty(parse_2_div_mul, split_at, tokens)?,
-            &after_or_empty(parse_3_others, split_at, tokens)?,
-        ))
-    } else {
-        parse_3_others(tokens)
-    }
+    parse_chain(tokens, &[ArithOp::Div, ArithOp::Mult], parse_3_others)
 }
 
-/// Recursive parsing step 5: extract literals and recursively solve sub-formulae in parentheses
+/// Parse a chain of left-associative `operators`, such as `a - b + c`. Everything between two
+/// of the operators is parsed by `parse_operand`, which never receives an empty slice.
+fn parse_chain(
+    tokens: &[BmaToken],
+    operators: &[ArithOp],
+    parse_operand: fn(&[BmaToken]) -> Result<BmaUpdateFunction, ParserError>,
+) -> Result<BmaUpdateFunction, ParserError> {
+    let missing_operand = |side: &str, operator: &BmaToken| {
+        let message = format!("Found nothing at the {side}-hand-side of operator `{operator}`");
+        Err(ParserError::at(operator.position, message))
+    };
+    let mut splits = tokens
+        .iter()
+        .enumerate()
+        .filter_map(|(index, token)| match token.data {
+            Binary(op) if operators.contains(&op) => Some((index, op)),
+            _ => None,
+        })
+        .peekable();
+
+    let first_end = splits.peek().map_or(tokens.len(), |(index, _)| *index);
+    if first_end == 0 {
+        return missing_operand("left", &tokens[0]);
+    }
+    let mut result = parse_operand(&tokens[..first_end])?;
+    while let Some((index, op)) = splits.next() {
+        let end = splits.peek().map_or(tokens.len(), |(next, _)| *next);
+        if index + 1 == end {
+            return missing_operand("right", &tokens[index]);
+        }
+        let operand = parse_operand(&tokens[(index + 1)..end])?;
+        result = BmaUpdateFunction::mk_arithmetic(op, &result, &operand);
+    }
+    Ok(result)
+}
+
+/// Recursive parsing step 3: extract literals and recursively solve sub-formulae in parentheses
 /// and in functions.
 fn parse_3_others(tokens: &[BmaToken]) -> Result<BmaUpdateFunction, ParserError> {
     match tokens.len() {

@@ -117,6 +117,40 @@ fn long_operator_chain_runs_on_a_small_stack() {
         .expect("the thread did not panic");
 }
 
+/// The printed form of an operator chain nests a group for every operator, so the limit applies
+/// to chains as well. The parser itself does not recurse on them, whatever their length.
+#[test]
+fn too_long_operator_chains_are_an_error() {
+    let chain = |length: usize| vec!["var(1)"; length].join(" * ");
+    let parse = |formula: String| {
+        std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || BmaUpdateFunction::parse_with_hint(&formula, &[]))
+            .expect("the thread spawns")
+            .join()
+            .expect("the thread did not panic")
+    };
+
+    // The variable adds one level to the 19,999 operators.
+    let longest = parse(chain(20_000)).expect("a chain at the limit parses");
+    assert_eq!(parse(longest.to_string()), Ok(longest));
+
+    for length in [20_001, 200_000] {
+        let error = parse(chain(length)).expect_err("the chain is too long");
+        assert!(error.message().contains("chain"), "{}", error.message());
+    }
+}
+
+/// Every kind of group can nest up to the limit without overflowing the parsing thread.
+#[test]
+fn every_kind_of_group_parses_at_the_limit() {
+    for (open, close) in [("-(", ")"), ("abs(", ")"), ("min(1, ", ")"), ("(1 + ", ")")] {
+        let formula = format!("{}1{}", open.repeat(20_000), close.repeat(20_000));
+        let parsed = BmaUpdateFunction::parse_with_hint(&formula, &[]);
+        assert!(parsed.is_ok(), "groups that start with `{open}`");
+    }
+}
+
 /// Nesting deeper than the hard limit is a clean error; the process survives.
 #[test]
 fn deeply_nested_parentheses_are_an_error_not_an_abort() {

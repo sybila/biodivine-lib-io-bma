@@ -61,7 +61,8 @@ the verify script asserts.
   `make verify`.
 - Deeply nested update functions are a diagnostic, never a stack overflow: the formula
   parser refuses nesting beyond `MAX_FORMULA_NESTING_DEPTH` and parses deep formulas on a
-  dedicated large-stack thread. Keep any new recursive code path on that formula under the
+  dedicated large-stack thread. Chains of operators are parsed in a loop, and the limit also
+  applies to the printed form of the function, so what is accepted can be read back. Keep any new recursive code path on that formula under the
   same guard.
 
 ## API guidelines
