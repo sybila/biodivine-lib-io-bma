@@ -21,17 +21,6 @@ Currently supported features:
  - Conversions between `BmaModel` and `biodivine-lib-param-bn::BooleanNetwork` (**including 
    binarization of multivalued models**).
 
-## The XML layout asymmetry
-
-The XML format stores the layout of a variable inside the variable element, so every XML
-`<Variable>` carries layout data and "no layout entry" is not representable in it:
-`from_xml_string ∘ to_xml_string` fabricates a default layout entry for a variable that had
-none. The network part of the XML round trip is always equal;
-`BmaModel::xml_expressiveness_issues` reports what XML cannot express.
-
-The JSON format has no place for the metadata of a model, or for the zoom level and the pan of
-its layout. Everything else survives the JSON round trip exactly.
-
 ## Cargo features
 
 - `param-bn` (on by default) — the conversions between `BmaModel` and
