@@ -1,6 +1,7 @@
 use crate::BmaDecimal;
 use crate::utils::is_unique_id;
-use crate::{BmaLayout, ContextualValidation, ErrorReporter};
+use crate::validation::validation_result;
+use crate::{BmaLayout, ContextualValidation};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -106,7 +107,8 @@ pub enum BmaLayoutContainerError {
 impl ContextualValidation<BmaLayout> for BmaLayoutContainer {
     type Error = BmaLayoutContainerError;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &BmaLayout, reporter: &mut R) {
+    fn validate(&self, context: &BmaLayout) -> Result<(), Vec<Self::Error>> {
+        let mut errors = Vec::new();
         // Ensure that the container id is unique within the enclosing BmaLayout.
         let Ok(is_unique) = is_unique_id(context.containers(), self, BmaLayoutContainer::id) else {
             // This is not a validation error; this violates the whole contract of the validation
@@ -115,8 +117,9 @@ impl ContextualValidation<BmaLayout> for BmaLayoutContainer {
         };
 
         if !is_unique {
-            reporter.report(BmaLayoutContainerError::IdNotUnique { id: self.id });
+            errors.push(BmaLayoutContainerError::IdNotUnique { id: self.id });
         }
+        validation_result(errors)
     }
 }
 

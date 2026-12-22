@@ -1,6 +1,7 @@
 use crate::update_function::{BmaUpdateFunction, FunctionTable, InvalidBmaExpression};
 use crate::utils::is_unique_id;
-use crate::{BmaNetwork, ContextualValidation, ErrorReporter, RelationshipType};
+use crate::validation::validation_result;
+use crate::{BmaNetwork, ContextualValidation, RelationshipType};
 use BmaVariableError::{
     CannotBuildFunctionTable, ConstantWithRegulators, ConstantWithUpdateFunction,
     UpdateFunctionRegulatorInvalid,
@@ -300,11 +301,12 @@ pub enum RegulatorErrorType {
 impl ContextualValidation<BmaNetwork> for BmaVariable {
     type Error = BmaVariableError;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &BmaNetwork, reporter: &mut R) {
+    fn validate(&self, context: &BmaNetwork) -> Result<(), Vec<Self::Error>> {
+        let mut errors = Vec::new();
         // Ensure that the variable range is a valid interval (start <= end).
         // Single-value ranges are allowed.
         if self.range.0 > self.range.1 {
-            reporter.report(BmaVariableError::RangeInvalid {
+            errors.push(BmaVariableError::RangeInvalid {
                 id: self.id,
                 range: self.range,
             });
@@ -318,11 +320,11 @@ impl ContextualValidation<BmaNetwork> for BmaVariable {
         };
 
         if !is_unique {
-            reporter.report(BmaVariableError::IdNotUnique { id: self.id });
+            errors.push(BmaVariableError::IdNotUnique { id: self.id });
         }
 
         if let Some(Formula::Invalid(error)) = &self.formula {
-            reporter.report(BmaVariableError::UpdateFunctionExpressionInvalid {
+            errors.push(BmaVariableError::UpdateFunctionExpressionInvalid {
                 id: self.id,
                 source: error.clone(),
             });
@@ -332,18 +334,19 @@ impl ContextualValidation<BmaNetwork> for BmaVariable {
         regulators.sort_unstable();
 
         if self.has_constant_range() {
-            validate_constant_variable_update(self, &regulators, reporter);
+            validate_constant_variable_update(self, &regulators, &mut errors);
         } else {
-            validate_dynamic_variable_update(context, self, &regulators, reporter);
+            validate_dynamic_variable_update(context, self, &regulators, &mut errors);
         }
+        validation_result(errors)
     }
 }
 
-fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
+fn validate_dynamic_variable_update(
     context: &BmaNetwork,
     variable: &BmaVariable,
     regulators: &[u32],
-    reporter: &mut R,
+    errors: &mut Vec<BmaVariableError>,
 ) {
     // For non-constant variables, we need to make sure they use valid regulators
     // and have a "reasonable" update function.
@@ -365,7 +368,7 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
                 None
             };
             if let Some(error_type) = error_type {
-                reporter.report(UpdateFunctionRegulatorInvalid {
+                errors.push(UpdateFunctionRegulatorInvalid {
                     id: variable.id(),
                     regulator: reg_var,
                     expression: formula.to_string(),
@@ -395,7 +398,7 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
 
     let function_table = context.build_function_table(variable.id());
     match function_table {
-        Err(error) => reporter.report(CannotBuildFunctionTable {
+        Err(error) => errors.push(CannotBuildFunctionTable {
             id: variable.id(),
             error: error.to_string(),
             expression,
@@ -421,7 +424,7 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
 
                 let observed = infer_relationship_type(&mut function_table, *reg_var);
                 if observed.is_empty() {
-                    reporter.report(UpdateFunctionRegulatorInvalid {
+                    errors.push(UpdateFunctionRegulatorInvalid {
                         id: variable.id(),
                         regulator: *reg_var,
                         source: RegulatorErrorType::UnusedRelationship,
@@ -436,7 +439,7 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
                         declared.push(Inhibitor);
                     }
                     if declared != observed {
-                        reporter.report(UpdateFunctionRegulatorInvalid {
+                        errors.push(UpdateFunctionRegulatorInvalid {
                             id: variable.id(),
                             regulator: *reg_var,
                             source: RegulatorErrorType::BadMonotonicity { declared, observed },
@@ -450,10 +453,10 @@ fn validate_dynamic_variable_update<R: ErrorReporter<BmaVariableError>>(
 }
 
 /// Validate the update function of a single constant variable.
-fn validate_constant_variable_update<R: ErrorReporter<BmaVariableError>>(
+fn validate_constant_variable_update(
     variable: &BmaVariable,
     regulators: &[u32],
-    reporter: &mut R,
+    errors: &mut Vec<BmaVariableError>,
 ) {
     // Make sure that a constant has no regulators and has an update function that is
     // compatible with its domain.
@@ -462,7 +465,7 @@ fn validate_constant_variable_update<R: ErrorReporter<BmaVariableError>>(
 
     // A constant should have no regulators.
     if !regulators.is_empty() {
-        reporter.report(ConstantWithRegulators {
+        errors.push(ConstantWithRegulators {
             id: variable.id(),
             value: const_value,
             regulators: regulators.to_vec(),
@@ -480,7 +483,7 @@ fn validate_constant_variable_update<R: ErrorReporter<BmaVariableError>>(
             false
         };
         if !is_ok {
-            reporter.report(ConstantWithUpdateFunction {
+            errors.push(ConstantWithUpdateFunction {
                 id: variable.id(),
                 value: const_value,
                 expression: formula.to_string(),

@@ -15,9 +15,6 @@ extension of the `biodivine-py` repository calls to build its `biodivine_sys.io_
 | `BmaDecimal` | the exact decimal number at the library's API boundary |
 | the error types | the exception hierarchy `BmaError` ← `BmaFormatError` (carries `kind`), `EvaluationError` (carries `kind` and the data of the failure), `InvalidExpressionError` (carries `expression`, `position`, `message`), `BmaEditError` |
 
-The deprecated surface of the library (the reporter plumbing, `get_regulators`,
-`get_max_var_level`) is deliberately not wrapped.
-
 The GIL is released around every read, write, parse and evaluation; `tests/gil.rs` is the
 behavioural proof (a debug build needs seconds on a 100,000-variable model, so the test tells a
 released GIL from a held one).

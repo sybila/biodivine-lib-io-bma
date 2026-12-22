@@ -1,13 +1,13 @@
 use crate::model::bma_relationship::BmaRelationshipError;
 use crate::model::bma_variable::Formula;
 use crate::update_function::{BmaUpdateFunction, create_default_update_fn};
+use crate::validation::{extend_errors, validation_result};
 use crate::{
-    BmaRelationship, BmaVariable, BmaVariableError, ContextualValidation, ErrorReporter,
-    RelationshipType, Validation,
+    BmaRelationship, BmaVariable, BmaVariableError, ContextualValidation, RelationshipType,
+    Validation,
 };
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
-use std::collections::HashSet;
 use thiserror::Error;
 
 /// Named model with several [`BmaVariable`] objects that are connected through various
@@ -221,20 +221,6 @@ impl BmaNetwork {
             .collect();
         regulators.into_iter()
     }
-
-    /// The regulators of a particular variable as a hash set.
-    #[deprecated(
-        since = "0.2.0",
-        note = "use `regulators`, which iterates in a deterministic order"
-    )]
-    #[must_use]
-    pub fn get_regulators(
-        &self,
-        target_var: u32,
-        relationship: &Option<RelationshipType>,
-    ) -> HashSet<u32> {
-        self.regulators(target_var, relationship).collect()
-    }
 }
 
 /// Utility methods for dealing with default functions.
@@ -303,16 +289,18 @@ pub enum BmaNetworkError {
 impl Validation for BmaNetwork {
     type Error = BmaNetworkError;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, reporter: &mut R) {
+    fn validate(&self) -> Result<(), Vec<Self::Error>> {
+        let mut errors = Vec::new();
         // Check all variables.
         for var in &self.variables {
-            var.validate_all(self, &mut reporter.wrap());
+            extend_errors(&mut errors, var.validate(self));
         }
 
         // Check all relationships.
         for relationship in &self.relationships {
-            relationship.validate_all(self, &mut reporter.wrap());
+            extend_errors(&mut errors, relationship.validate(self));
         }
+        validation_result(errors)
     }
 }
 

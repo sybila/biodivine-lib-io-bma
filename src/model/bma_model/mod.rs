@@ -4,9 +4,9 @@ pub(crate) mod xml_report;
 use crate::BmaFormatError;
 use crate::serde::json::JsonBmaModel;
 use crate::serde::xml::XmlBmaModel;
+use crate::validation::{extend_errors, validation_result};
 use crate::{
-    BmaLayout, BmaLayoutError, BmaNetwork, BmaNetworkError, ContextualValidation, ErrorReporter,
-    Validation,
+    BmaLayout, BmaLayoutError, BmaNetwork, BmaNetworkError, ContextualValidation, Validation,
 };
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
@@ -168,16 +168,6 @@ impl BmaModel {
         });
         max_level
     }
-
-    /// The maximum level across all variables in the BMA model.
-    #[deprecated(
-        since = "0.2.0",
-        note = "renamed `max_variable_level` (getters carry no `get_` prefix)"
-    )]
-    #[must_use]
-    pub fn get_max_var_level(&self) -> u32 {
-        self.max_variable_level()
-    }
 }
 
 /// True for the characters that an XML 1.0 document may contain.
@@ -196,9 +186,11 @@ pub enum BmaModelError {
 
 impl Validation for BmaModel {
     type Error = BmaModelError;
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, reporter: &mut R) {
-        self.network.validate_all(&mut reporter.wrap());
-        self.layout.validate_all(self, &mut reporter.wrap());
+    fn validate(&self) -> Result<(), Vec<Self::Error>> {
+        let mut errors = Vec::new();
+        extend_errors(&mut errors, self.network.validate());
+        extend_errors(&mut errors, self.layout.validate(self));
+        validation_result(errors)
     }
 }
 
@@ -219,7 +211,7 @@ mod tests {
     use BmaRelationshipError::{IdNotUnique, TargetVariableNotFound};
     use BmaVariableError::{RangeInvalid, UpdateFunctionRegulatorInvalid};
     use RelationshipType::{Activator, Inhibitor};
-    use std::collections::{BTreeMap, HashSet};
+    use std::collections::BTreeMap;
 
     #[test]
     fn default_model_is_valid() {
@@ -309,8 +301,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
-    fn get_regulators_returns_source_variable_ids() {
+    fn regulators_returns_source_variable_ids() {
         let mut network = BmaNetwork::default();
         network
             .add_variable(BmaVariable::new_boolean(1, "var_A", None))
@@ -330,12 +321,12 @@ mod tests {
             .unwrap();
         let model = BmaModel::new(network, BmaLayout::default(), BTreeMap::default());
 
-        let regulators: HashSet<u32> = model.network.regulators(2, &Some(Activator)).collect();
-        assert_eq!(regulators, HashSet::from_iter(vec![3]));
-        let regulators: HashSet<u32> = model.network.regulators(2, &Some(Inhibitor)).collect();
-        assert_eq!(regulators, HashSet::from_iter(vec![1]));
-        let regulators: HashSet<u32> = model.network.regulators(2, &None).collect();
-        assert_eq!(regulators, HashSet::from_iter(vec![1, 3]));
+        let regulators: Vec<u32> = model.network.regulators(2, &Some(Activator)).collect();
+        assert_eq!(regulators, vec![3]);
+        let regulators: Vec<u32> = model.network.regulators(2, &Some(Inhibitor)).collect();
+        assert_eq!(regulators, vec![1]);
+        let regulators: Vec<u32> = model.network.regulators(2, &None).collect();
+        assert_eq!(regulators, vec![1, 3]);
     }
 
     /// The metadata is iterated and serialized in sorted order, independent of the order in which

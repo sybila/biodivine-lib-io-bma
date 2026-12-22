@@ -40,8 +40,7 @@ the library alone (`default-members`); the wrapper is built, linted and tested t
   conversions explicit.
 - Numbers that came from a file travel as exact decimals (`serde::decimal`), never through
   `f64` — the `f64 <-> Decimal` conversions are not inverses and break round trips.
-- The wrapper crate mirrors this library's public API, and does not wrap the deprecated surface
-  (the reporters, `get_regulators`, `get_max_var_level`). A change to the public API updates the
+- The wrapper crate mirrors this library's public API. A change to the public API updates the
   wrapper in the same commit; its gates are part of `make verify`.
 - Deeply nested update functions are a diagnostic, never a stack overflow: the formula
   parser refuses nesting beyond `MAX_FORMULA_NESTING_DEPTH` and parses deep formulas on a

@@ -1,6 +1,7 @@
 use crate::BmaDecimal;
 use crate::utils::is_unique_id;
-use crate::{BmaModel, ContextualValidation, ErrorReporter};
+use crate::validation::validation_result;
+use crate::{BmaModel, ContextualValidation};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::skip_serializing_none;
 use std::fmt::{Display, Formatter};
@@ -226,13 +227,14 @@ pub enum BmaLayoutVariableError {
 impl ContextualValidation<BmaModel> for BmaLayoutVariable {
     type Error = BmaLayoutVariableError;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &BmaModel, reporter: &mut R) {
+    fn validate(&self, context: &BmaModel) -> Result<(), Vec<Self::Error>> {
+        let mut errors = Vec::new();
         if let Some(bma_var) = context.network().find_variable(self.id) {
             // Ensure that constant variables have the correct type.
             let is_const = self.r#type == VariableType::Constant;
             let bma_is_const = bma_var.has_constant_range();
             if is_const && !bma_is_const {
-                reporter.report(BmaLayoutVariableError::InvalidVariableType {
+                errors.push(BmaLayoutVariableError::InvalidVariableType {
                     id: self.id,
                     r#type: self.r#type.clone(),
                     message: format!(
@@ -242,7 +244,7 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
                 });
             }
             if bma_is_const && !is_const {
-                reporter.report(BmaLayoutVariableError::InvalidVariableType {
+                errors.push(BmaLayoutVariableError::InvalidVariableType {
                     id: self.id,
                     r#type: self.r#type.clone(),
                     message: format!(
@@ -253,13 +255,13 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
             }
         } else {
             // Ensure corresponding variable exists.
-            reporter.report(BmaLayoutVariableError::VariableNotFound { id: self.id });
+            errors.push(BmaLayoutVariableError::VariableNotFound { id: self.id });
         }
 
         if let Some(container_id) = self.container_id
             && context.layout().find_container(container_id).is_none()
         {
-            reporter.report(BmaLayoutVariableError::ContainerNotFound {
+            errors.push(BmaLayoutVariableError::ContainerNotFound {
                 id: self.id,
                 container_id,
             });
@@ -274,15 +276,16 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
         };
 
         if !is_unique {
-            reporter.report(BmaLayoutVariableError::IdNotUnique { id: self.id });
+            errors.push(BmaLayoutVariableError::IdNotUnique { id: self.id });
         }
 
         if let VariableType::Unknown(value) = &self.r#type {
-            reporter.report(BmaLayoutVariableError::UnknownVariableType {
+            errors.push(BmaLayoutVariableError::UnknownVariableType {
                 id: self.id,
                 value: value.clone(),
             });
         }
+        validation_result(errors)
     }
 }
 

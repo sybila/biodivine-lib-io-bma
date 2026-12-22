@@ -18,9 +18,6 @@
 //! - [`PyBmaDecimal`] — the exact decimal number at the library's API boundary;
 //! - the exception hierarchy of [`errors`]: `BmaError` and its four subclasses.
 //!
-//! The deprecated surface of the library (the reporter plumbing, `get_regulators`,
-//! `get_max_var_level`) is deliberately not wrapped.
-//!
 //! The GIL is released around every read, write, parse and evaluation.
 //!
 //! # Example

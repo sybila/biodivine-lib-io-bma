@@ -93,20 +93,6 @@ pub use crate::model::layout::bma_layout_variable::{
 };
 
 mod validation;
-pub use validation::{ContextualValidation, ErrorReporter, Validation};
-
-// The reporter plumbing is an implementation detail of `validate`: an external user validates
-// with `validate` and matches on the errors it returns. The types stay nameable (removing them
-// would break code that implements a custom reporter), but deprecated since 0.2.0.
-#[deprecated(
-    since = "0.2.0",
-    note = "the reporters are an implementation detail of `Validation::validate`; use `validate` and match on its errors"
-)]
-pub use validation::ReporterWrapper;
-#[deprecated(
-    since = "0.2.0",
-    note = "the reporters are an implementation detail of `Validation::validate`; use `validate` and match on its errors"
-)]
-pub use validation::VecReporter;
+pub use validation::{ContextualValidation, Validation};
 
 pub(crate) mod utils;

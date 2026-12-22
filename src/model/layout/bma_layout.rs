@@ -1,7 +1,8 @@
 use crate::BmaDecimal;
+use crate::validation::{extend_errors, validation_result};
 use crate::{
     BmaLayoutContainer, BmaLayoutContainerError, BmaLayoutVariable, BmaLayoutVariableError,
-    BmaModel, ContextualValidation, ErrorReporter,
+    BmaModel, ContextualValidation,
 };
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
@@ -233,14 +234,16 @@ pub enum BmaLayoutError {
 impl ContextualValidation<BmaModel> for BmaLayout {
     type Error = BmaLayoutError;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &BmaModel, reporter: &mut R) {
+    fn validate(&self, context: &BmaModel) -> Result<(), Vec<Self::Error>> {
+        let mut errors = Vec::new();
         for var in &self.variables {
-            var.validate_all(context, &mut reporter.wrap());
+            extend_errors(&mut errors, var.validate(context));
         }
 
         for container in &self.containers {
-            container.validate_all(self, &mut reporter.wrap());
+            extend_errors(&mut errors, container.validate(self));
         }
+        validation_result(errors)
     }
 }
 

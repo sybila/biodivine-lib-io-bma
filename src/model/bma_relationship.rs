@@ -1,5 +1,6 @@
 use crate::utils::is_unique_id;
-use crate::{BmaNetwork, BmaVariable, ContextualValidation, ErrorReporter};
+use crate::validation::validation_result;
+use crate::{BmaNetwork, BmaVariable, ContextualValidation};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
 
@@ -132,18 +133,19 @@ impl BmaRelationship {
 impl ContextualValidation<BmaNetwork> for BmaRelationship {
     type Error = BmaRelationshipError;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &BmaNetwork, reporter: &mut R) {
+    fn validate(&self, context: &BmaNetwork) -> Result<(), Vec<Self::Error>> {
+        let mut errors = Vec::new();
         // Ensure that regulator and target exist in the enclosing BmaNetwork.
 
         if self.find_regulator_variable(context).is_none() {
-            reporter.report(BmaRelationshipError::RegulatorVariableNotFound {
+            errors.push(BmaRelationshipError::RegulatorVariableNotFound {
                 id: self.id(),
                 from_variable: self.source,
             });
         }
 
         if self.find_target_variable(context).is_none() {
-            reporter.report(BmaRelationshipError::TargetVariableNotFound {
+            errors.push(BmaRelationshipError::TargetVariableNotFound {
                 id: self.id,
                 to_variable: self.target,
             });
@@ -160,15 +162,16 @@ impl ContextualValidation<BmaNetwork> for BmaRelationship {
         };
 
         if !is_unique {
-            reporter.report(BmaRelationshipError::IdNotUnique { id: self.id });
+            errors.push(BmaRelationshipError::IdNotUnique { id: self.id });
         }
 
         if let RelationshipType::Unknown(value) = &self.relationship_type {
-            reporter.report(BmaRelationshipError::UnknownRelationshipType {
+            errors.push(BmaRelationshipError::UnknownRelationshipType {
                 id: self.id,
                 value: value.clone(),
             });
         }
+        validation_result(errors)
     }
 }
 
