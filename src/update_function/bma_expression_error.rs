@@ -12,10 +12,10 @@ pub(crate) struct ParserError {
 }
 
 impl ParserError {
-    pub fn at(position: usize, error_type: String) -> ParserError {
+    pub fn at(position: usize, message: impl Into<String>) -> ParserError {
         ParserError {
             position,
-            message: error_type,
+            message: message.into(),
         }
     }
 }

@@ -40,7 +40,6 @@ mod bma_expression_error;
 mod bma_update_function_evaluation;
 mod expression_default_builder;
 mod expression_parser;
-mod expression_token;
 
 pub use bma_update_function::BmaUpdateFunction;
 pub use expression_enums::{AggregateFn, ArithOp, Literal, UnaryFn};

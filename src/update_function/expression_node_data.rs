@@ -52,27 +52,6 @@ impl BmaExpressionNodeData {
         result.reverse();
         result
     }
-
-    /// How deeply the parentheses nest when the tree is printed.
-    pub(crate) fn printed_nesting_depth(&self) -> usize {
-        // The depths of the sub-expressions that wait for their parent node.
-        let mut depths: Vec<usize> = Vec::new();
-        for node in self.post_order() {
-            let children = match node {
-                BmaExpressionNodeData::Terminal(Literal::Const(_)) => {
-                    depths.push(0);
-                    continue;
-                }
-                BmaExpressionNodeData::Terminal(Literal::Var(_)) => 0,
-                BmaExpressionNodeData::Unary(..) => 1,
-                BmaExpressionNodeData::Arithmetic(..) => 2,
-                BmaExpressionNodeData::Aggregation(_, children) => children.len(),
-            };
-            let deepest = depths.drain(depths.len() - children..).max();
-            depths.push(deepest.unwrap_or(0) + 1);
-        }
-        depths.pop().unwrap_or(0)
-    }
 }
 
 /// One piece of the debugging work list: text to write, or a node to print.
@@ -227,9 +206,6 @@ mod tests {
         let function = example();
         assert_eq!(function.to_string(), "min(abs(var(1)), (var(2) - 3))");
         assert_eq!(function.as_bma_string(), function.to_string());
-        assert_eq!(function.as_data().printed_nesting_depth(), 3);
-        let constant = BmaUpdateFunction::mk_constant(1);
-        assert_eq!(constant.as_data().printed_nesting_depth(), 0);
         assert_eq!(
             format!("{function:?}"),
             "BmaUpdateFunction(Aggregation(Min, [\

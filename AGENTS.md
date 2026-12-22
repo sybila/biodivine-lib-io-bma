@@ -42,11 +42,9 @@ the library alone (`default-members`); the wrapper is built, linted and tested t
   `f64` — the `f64 <-> Decimal` conversions are not inverses and break round trips.
 - The wrapper crate mirrors this library's public API. A change to the public API updates the
   wrapper in the same commit; its gates are part of `make verify`.
-- Deeply nested update functions are a diagnostic, never a stack overflow: the formula
-  parser refuses nesting beyond `MAX_FORMULA_NESTING_DEPTH` and parses deep formulas on a
-  dedicated large-stack thread. Chains of operators are parsed in a loop, and the limit also
-  applies to the printed form of the function, so what is accepted can be read back. Keep any
-  new recursive code path on that formula under the same guard.
+- Update functions can nest thousands of groups, and a stack overflow aborts the whole process.
+  The parser and all operations on the expression tree therefore use an explicit stack instead
+  of recursion. Keep it that way in new code (`deep_formula_tests.rs` checks it).
 
 ## API guidelines
 
