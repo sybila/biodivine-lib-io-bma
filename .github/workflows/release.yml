@@ -9,7 +9,7 @@ jobs:
   deploy:
     uses: sybila/github-workflows/.github/workflows/rust-release-and-publish.yml@main
     with:
-      min-rust-version: "1.88.0"
+      min-rust-version: "1.95.0"
       repository-url: "https://github.com/sybila/biodivine-lib-io-bma"
     secrets:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

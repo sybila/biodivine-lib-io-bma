@@ -1,0 +1,35 @@
+# The thin PyO3 layer of the BMA library: one wrapper per public Rust item, exposed through a
+# `register(module)` function and linked into the Python extension of the `biodivine-py`
+# repository, where the idiomatic Python module (`biodivine.io_bma`) lives.
+#
+# A change to the public Rust API usually needs a matching change to the wrappers here and to
+# the Python package.
+[package]
+name = "biodivine-lib-io-bma-py-sys"
+description = "Thin PyO3 wrappers of the BMA model library."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+authors = ["Ondřej Huvar <xhuvar@fi.muni.cz>", "Samuel Pastva <sam.pastva@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/sybila/biodivine-lib-io-bma"
+publish = false
+
+[lib]
+name = "biodivine_lib_io_bma_py_sys"
+path = "src/lib.rs"
+
+[dependencies]
+# release: switch to a version
+biodivine-lib-io-bma = { path = ".." }
+# `rust_decimal` converts the decimal numbers of the library to `decimal.Decimal` in Python.
+pyo3 = { version = "0.29", features = ["macros", "rust_decimal"] }
+# `pyo3` lets Python signals (Ctrl+C) cancel a long operation of the library.
+cancel-this = { version = "0.6", default-features = false, features = ["pyo3"] }
+
+[dev-dependencies]
+# `auto-initialize` is what lets `cargo test` start an interpreter in-process. The
+# `extension-module` and `abi3` features belong to the aggregate extension
+# (`biodivine-py-sys`), not here: this crate is a library of wrapper types, and its tests link
+# libpython like any other Rust test binary.
+pyo3 = { version = "0.29", features = ["auto-initialize"] }

@@ -1,7 +1,7 @@
 use crate::serde::json::{JsonLayout, JsonNetwork};
 use crate::{BmaModel, BmaNetwork};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// An intermediate structure purely for deserializing JSON BMA models.
 ///
@@ -11,7 +11,7 @@ use std::collections::HashMap;
 /// This structure is intended purely to simplify serialization. It provides virtually no
 /// consistency checking. The serialized instances may contain semantically invalid data, such as
 /// incorrectly formatted update functions, or variables not matching in layout and model.
-/// The full correctness of the model is checked when constructing the final `BmaModel` struct.
+/// The correctness of the model is checked by the validation of the final `BmaModel`.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub(crate) struct JsonBmaModel {
     #[serde(rename = "Model", alias = "model")]
@@ -42,8 +42,8 @@ impl JsonBmaModel {
 impl From<BmaModel> for JsonBmaModel {
     fn from(value: BmaModel) -> Self {
         JsonBmaModel {
-            network: value.network.into(),
-            layout: Some(value.layout.into()),
+            network: value.network().clone().into(),
+            layout: Some(value.layout().clone().into()),
         }
     }
 }
@@ -60,7 +60,7 @@ impl From<JsonBmaModel> for BmaModel {
             .unwrap_or_default(); // Default empty layout, if layout is not provided.
 
         // Metadata is not present in JsonBmaModel
-        let metadata = HashMap::new();
+        let metadata = BTreeMap::new();
 
         BmaModel::new(model, layout, metadata)
     }

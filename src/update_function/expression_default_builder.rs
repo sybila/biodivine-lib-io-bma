@@ -1,6 +1,6 @@
 use crate::update_function::{AggregateFn, ArithOp, BmaUpdateFunction};
 use crate::{BmaNetwork, RelationshipType};
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 /// Create a default update function for a variable in the BMA model with
 /// an originally empty formula.
@@ -15,7 +15,7 @@ use std::collections::HashSet;
 /// The function assumes every regulator relationship is either activation,
 /// or inhibition. Unknown relationship types are ignored.
 pub(crate) fn create_default_update_fn(model: &BmaNetwork, var_id: u32) -> BmaUpdateFunction {
-    fn create_average(variables: &HashSet<u32>) -> BmaUpdateFunction {
+    fn create_average(variables: &BTreeSet<u32>) -> BmaUpdateFunction {
         if variables.is_empty() {
             // This makes little sense because it means any variable with only negative
             // regulators is ALWAYS a constant zero. But this is how BMA seems to be doing it, so
@@ -30,8 +30,12 @@ pub(crate) fn create_default_update_fn(model: &BmaNetwork, var_id: u32) -> BmaUp
         }
     }
 
-    let positive = model.get_regulators(var_id, &Some(RelationshipType::Activator));
-    let negative = model.get_regulators(var_id, &Some(RelationshipType::Inhibitor));
+    let positive: BTreeSet<u32> = model
+        .regulators(var_id, &Some(RelationshipType::Activator))
+        .collect();
+    let negative: BTreeSet<u32> = model
+        .regulators(var_id, &Some(RelationshipType::Inhibitor))
+        .collect();
     if positive.is_empty() && negative.is_empty() {
         // This is an undetermined input, in which case we set it to zero,
         // because that's what BMA does.

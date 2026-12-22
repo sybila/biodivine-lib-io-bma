@@ -24,22 +24,22 @@ pub(crate) struct XmlRelationship {
 
 impl From<XmlRelationship> for BmaRelationship {
     fn from(value: XmlRelationship) -> Self {
-        BmaRelationship {
-            id: value.id,
-            from_variable: value.from_variable_id,
-            to_variable: value.to_variable_id,
-            r#type: value.r#type,
-        }
+        BmaRelationship::from_parts(
+            value.id,
+            value.from_variable_id,
+            value.to_variable_id,
+            value.r#type,
+        )
     }
 }
 
 impl From<BmaRelationship> for XmlRelationship {
     fn from(value: BmaRelationship) -> Self {
         XmlRelationship {
-            id: value.id,
-            from_variable_id: value.from_variable,
-            to_variable_id: value.to_variable,
-            r#type: value.r#type,
+            id: value.id(),
+            from_variable_id: value.source(),
+            to_variable_id: value.target(),
+            r#type: value.relationship_type(),
             container_id: None,
         }
     }

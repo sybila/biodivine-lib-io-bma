@@ -1,0 +1,95 @@
+//! Thin PyO3 wrappers of the BMA model library.
+//!
+//! One Python class per public Rust item of `biodivine-lib-io-bma`, exposed through
+//! [`register`], which the Python extension of the `biodivine-py` repository calls to build
+//! its `biodivine_sys.io_bma` module.
+//!
+//! What the wrappers cover:
+//!
+//! - [`PyBmaModel`] — the model: the network, the layout and the metadata; reading from and
+//!   writing to the JSON and XML file formats, evaluation of a variable's update function, and
+//!   the report of what the XML format cannot express;
+//! - [`PyBmaNetwork`], [`PyBmaVariable`], [`PyBmaRelationship`] — the network and its parts,
+//!   with the editing methods that the library's own API carries;
+//! - [`PyBmaLayout`], [`PyBmaLayoutVariable`], [`PyBmaLayoutContainer`] — the layout, read
+//!   through the model;
+//! - [`PyBmaUpdateFunction`], [`PyFormula`], [`PyInvalidExpression`] — the update functions:
+//!   parsing, printing, evaluation, and the data of a formula the parser refused;
+//! - the exception hierarchy of [`errors`]: `BmaError` and its four subclasses.
+//!
+//! Decimal numbers, such as the coordinates of a layout, are `decimal.Decimal` in Python.
+//! Arguments can also be `int` or `float`.
+//!
+//! Building a function table and validation can take long for a variable with many regulators, so
+//! they release the GIL, and Ctrl+C interrupts them.
+//!
+//! # Example
+//!
+//! Read a model from its JSON text and write it back:
+//!
+//! ```
+//! use biodivine_lib_io_bma_py_sys::register;
+//! use pyo3::prelude::*;
+//! use pyo3::types::PyModule;
+//!
+//! # fn main() -> PyResult<()> {
+//! Python::attach(|py| {
+//!     let module = PyModule::new(py, "io_bma_demo")?;
+//!     register(&module)?;
+//!     let model = module
+//!         .getattr("BmaModel")?
+//!         .call_method1(
+//!             "from_json_string",
+//!             (r#"{"Model":{"Name":"demo","Variables":[{"Name":"a","Id":1,"RangeFrom":0,"RangeTo":1,"Formula":"1"}],"Relationships":[]},"Layout":{}}"#,),
+//!         )?;
+//!     let text: String = model.call_method0("to_json_string")?.extract()?;
+//!     assert!(text.contains("demo"));
+//!     Ok(())
+//! })
+//! # }
+//! ```
+
+#![warn(missing_docs)]
+
+pub mod errors;
+
+mod layout;
+mod model;
+mod update_function;
+mod validation;
+
+pub use layout::{PyBmaLayout, PyBmaLayoutContainer, PyBmaLayoutVariable};
+pub use model::{PyBmaModel, PyBmaNetwork, PyBmaRelationship, PyBmaVariable};
+pub use update_function::{PyBmaUpdateFunction, PyFormula, PyInvalidExpression};
+
+use pyo3::prelude::*;
+use pyo3::types::PyModule;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+/// The `__hash__` of the immutable classes: equal values have equal hashes.
+fn hash_value(value: &impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Registers every class, exception and function of the wrappers on `module`.
+///
+/// The extension of the `biodivine-py` repository calls this once per module; the module's
+/// Python name is `biodivine_sys.io_bma`.
+pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    // The version of the library the wrappers wrap, as every submodule of the extension reports.
+    module.add("__version__", biodivine_lib_io_bma::VERSION)?;
+    errors::register(module)?;
+    module.add_class::<PyBmaModel>()?;
+    module.add_class::<PyBmaNetwork>()?;
+    module.add_class::<PyBmaVariable>()?;
+    module.add_class::<PyBmaRelationship>()?;
+    module.add_class::<PyBmaLayout>()?;
+    module.add_class::<PyBmaLayoutVariable>()?;
+    module.add_class::<PyBmaLayoutContainer>()?;
+    module.add_class::<PyBmaUpdateFunction>()?;
+    module.add_class::<PyFormula>()?;
+    module.add_class::<PyInvalidExpression>()?;
+    Ok(())
+}

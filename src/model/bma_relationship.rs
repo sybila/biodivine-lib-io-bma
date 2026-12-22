@@ -1,6 +1,7 @@
+use crate::Severity;
 use crate::utils::is_unique_id;
-use crate::{BmaNetwork, BmaVariable, ContextualValidation, ErrorReporter};
-use biodivine_lib_param_bn::Monotonicity;
+use crate::{BmaNetwork, BmaVariable, ContextualValidation};
+use cancel_this::Cancellable;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
 
@@ -9,8 +10,7 @@ use thiserror::Error;
 /// Expected invariants (checked during validation):
 ///  - Relationship `id` must be unique within the relationships of the
 ///    enclosing [`BmaNetwork`].
-///  - Variables `from_variable` and `to_variable` must exist in
-///    the enclosing [`BmaNetwork`].
+///  - Variables `source` and `target` must exist in the enclosing [`BmaNetwork`].
 ///
 /// Note that in theory, multiple relationships are allowed between the same pair of variables.
 /// If they have the same type, it is equivalent to having a single relationship. If they
@@ -19,10 +19,10 @@ use thiserror::Error;
 ///
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct BmaRelationship {
-    pub id: u32,
-    pub from_variable: u32,
-    pub to_variable: u32,
-    pub r#type: RelationshipType, // Corresponds to "Type" in JSON/XML
+    id: u32,
+    source: u32,
+    target: u32,
+    relationship_type: RelationshipType, // Corresponds to "Type" in JSON/XML
 }
 
 impl BmaRelationship {
@@ -31,9 +31,9 @@ impl BmaRelationship {
     pub fn new_activator(id: u32, from: u32, to: u32) -> Self {
         BmaRelationship {
             id,
-            from_variable: from,
-            to_variable: to,
-            r#type: RelationshipType::Activator,
+            source: from,
+            target: to,
+            relationship_type: RelationshipType::Activator,
         }
     }
 
@@ -42,50 +42,119 @@ impl BmaRelationship {
     pub fn new_inhibitor(id: u32, from: u32, to: u32) -> Self {
         BmaRelationship {
             id,
-            from_variable: from,
-            to_variable: to,
-            r#type: RelationshipType::Inhibitor,
+            source: from,
+            target: to,
+            relationship_type: RelationshipType::Inhibitor,
         }
     }
 
-    /// Find the regulator variable (`from_variable`) in the enclosing [`BmaNetwork`], assuming
+    /// The identifier of the relationship.
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// The id of the regulating variable (the `from` end of the relationship).
+    #[must_use]
+    pub fn source(&self) -> u32 {
+        self.source
+    }
+
+    /// The id of the regulated variable (the `to` end of the relationship).
+    #[must_use]
+    pub fn target(&self) -> u32 {
+        self.target
+    }
+
+    /// The type of the relationship: its `Type` in the file formats.
+    #[must_use]
+    pub fn relationship_type(&self) -> RelationshipType {
+        self.relationship_type.clone()
+    }
+
+    /// Sets the id of the regulating variable.
+    pub fn set_source(&mut self, source: u32) {
+        self.source = source;
+    }
+
+    /// Sets the id of the regulated variable.
+    pub fn set_target(&mut self, target: u32) {
+        self.target = target;
+    }
+
+    /// Sets the type of the relationship.
+    pub fn set_relationship_type(&mut self, relationship_type: RelationshipType) {
+        self.relationship_type = relationship_type;
+    }
+
+    /// A relationship with this id, between the variables `source` and `target`, of the given
+    /// type. The endpoints are checked when the relationship joins a [`crate::BmaNetwork`]
+    /// ([`crate::BmaNetwork::add_relationship`]) or is validated; the format allows a type the
+    /// crate does not define ([`RelationshipType::Unknown`]), and a file read keeps it.
+    #[must_use]
+    pub fn new(id: u32, source: u32, target: u32, relationship_type: RelationshipType) -> Self {
+        BmaRelationship {
+            id,
+            source,
+            target,
+            relationship_type,
+        }
+    }
+
+    /// Builds the relationship from its parts, for the file readers and the crate's own tests.
+    pub(crate) fn from_parts(
+        id: u32,
+        source: u32,
+        target: u32,
+        relationship_type: RelationshipType,
+    ) -> Self {
+        BmaRelationship {
+            id,
+            source,
+            target,
+            relationship_type,
+        }
+    }
+
+    /// Find the regulator variable (`source`) in the enclosing [`BmaNetwork`], assuming
     /// the regulator variable exists.
     #[must_use]
     pub fn find_regulator_variable<'a>(&self, network: &'a BmaNetwork) -> Option<&'a BmaVariable> {
-        network.find_variable(self.from_variable)
+        network.find_variable(self.source)
     }
 
-    /// Find the target variable (`to_variable`) in the enclosing [`BmaNetwork`], assuming
+    /// Find the target variable (`target`) in the enclosing [`BmaNetwork`], assuming
     /// the target variable exists.
     #[must_use]
     pub fn find_target_variable<'a>(&self, network: &'a BmaNetwork) -> Option<&'a BmaVariable> {
-        network.find_variable(self.to_variable)
+        network.find_variable(self.target)
     }
 }
 
 impl ContextualValidation<BmaNetwork> for BmaRelationship {
     type Error = BmaRelationshipError;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &BmaNetwork, reporter: &mut R) {
+    fn validate(&self, context: &BmaNetwork) -> Cancellable<Vec<Self::Error>> {
+        let mut errors = Vec::new();
         // Ensure that regulator and target exist in the enclosing BmaNetwork.
 
         if self.find_regulator_variable(context).is_none() {
-            reporter.report(BmaRelationshipError::RegulatorVariableNotFound {
-                id: self.id,
-                from_variable: self.from_variable,
+            errors.push(BmaRelationshipError::RegulatorVariableNotFound {
+                id: self.id(),
+                from_variable: self.source,
             });
         }
 
         if self.find_target_variable(context).is_none() {
-            reporter.report(BmaRelationshipError::TargetVariableNotFound {
+            errors.push(BmaRelationshipError::TargetVariableNotFound {
                 id: self.id,
-                to_variable: self.to_variable,
+                to_variable: self.target,
             });
         }
 
         // Ensure that the relationship id is unique within the enclosing BmaNetwork.
 
-        let Ok(is_unique) = is_unique_id(&context.relationships, self, |x| x.id) else {
+        let Ok(is_unique) = is_unique_id(context.relationships(), self, BmaRelationship::id) else {
             // This is not a validation error; this violates the whole contract of the validation
             // mechanism and is therefore allowed to fail (instead of returning an error).
             panic!(
@@ -94,20 +163,22 @@ impl ContextualValidation<BmaNetwork> for BmaRelationship {
         };
 
         if !is_unique {
-            reporter.report(BmaRelationshipError::IdNotUnique { id: self.id });
+            errors.push(BmaRelationshipError::IdNotUnique { id: self.id });
         }
 
-        if let RelationshipType::Unknown(value) = &self.r#type {
-            reporter.report(BmaRelationshipError::UnknownRelationshipType {
+        if let RelationshipType::Unknown(value) = &self.relationship_type {
+            errors.push(BmaRelationshipError::UnknownRelationshipType {
                 id: self.id,
                 value: value.clone(),
             });
         }
+        Ok(errors)
     }
 }
 
 /// Possible validation errors for [`BmaRelationship`].
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum BmaRelationshipError {
     #[error("(Relationship: `{id}`) Relationship id must be unique in the `BmaNetwork`")]
     IdNotUnique { id: u32 },
@@ -117,6 +188,28 @@ pub enum BmaRelationshipError {
     TargetVariableNotFound { id: u32, to_variable: u32 },
     #[error("(Relationship: `{id}`) Unknown relationship type `{value}`")]
     UnknownRelationshipType { id: u32, value: String },
+}
+
+impl BmaRelationshipError {
+    /// A stable identifier of the kind of this problem, such as `relationship-target-unknown`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            BmaRelationshipError::IdNotUnique { .. } => "relationship-id-not-unique",
+            BmaRelationshipError::RegulatorVariableNotFound { .. } => {
+                "relationship-regulator-unknown"
+            }
+            BmaRelationshipError::TargetVariableNotFound { .. } => "relationship-target-unknown",
+            BmaRelationshipError::UnknownRelationshipType { .. } => "relationship-type-unknown",
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        Severity::Error
+    }
 }
 
 /// The type of [`BmaRelationship`] between two variables in a [`BmaNetwork`].
@@ -160,32 +253,10 @@ impl<'de> Deserialize<'de> for RelationshipType {
     }
 }
 
-impl TryFrom<RelationshipType> for Monotonicity {
-    type Error = ();
-
-    fn try_from(value: RelationshipType) -> Result<Self, Self::Error> {
-        match value {
-            RelationshipType::Activator => Ok(Monotonicity::Activation),
-            RelationshipType::Inhibitor => Ok(Monotonicity::Inhibition),
-            RelationshipType::Unknown(_value) => Err(()),
-        }
-    }
-}
-
-impl From<Monotonicity> for RelationshipType {
-    fn from(val: Monotonicity) -> Self {
-        match val {
-            Monotonicity::Activation => RelationshipType::Activator,
-            Monotonicity::Inhibition => RelationshipType::Inhibitor,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use crate::model::bma_relationship::BmaRelationshipError;
-    use crate::{BmaNetwork, BmaRelationship, BmaVariable, ContextualValidation, RelationshipType};
-    use biodivine_lib_param_bn::Monotonicity;
+    use crate::{BmaNetwork, BmaRelationship, BmaVariable, ContextualValidation};
 
     #[test]
     fn variable_getters() {
@@ -203,43 +274,28 @@ mod tests {
     }
 
     #[test]
-    fn relationship_conversions() {
-        assert_eq!(
-            Monotonicity::try_from(RelationshipType::Activator).unwrap(),
-            Monotonicity::Activation
-        );
-        assert_eq!(
-            Monotonicity::try_from(RelationshipType::Inhibitor).unwrap(),
-            Monotonicity::Inhibition
-        );
-        assert_eq!(
-            RelationshipType::from(Monotonicity::Activation),
-            RelationshipType::Activator
-        );
-        assert_eq!(
-            RelationshipType::from(Monotonicity::Inhibition),
-            RelationshipType::Inhibitor
-        );
-    }
-
-    #[test]
     fn relationship_serialization() {
         let relationship = BmaRelationship::new_inhibitor(5, 3, 6);
         let serialized = serde_json::to_string(&relationship).unwrap();
+        // The field names of this derive are the Rust field names; the file formats go
+        // through the JSON/XML layer, whose wire names (`From`, `To`, `Type`) are unchanged.
         assert_eq!(
             serialized,
-            r#"{"id":5,"from_variable":3,"to_variable":6,"type":"Inhibitor"}"#
+            r#"{"id":5,"source":3,"target":6,"relationship_type":"Inhibitor"}"#
         );
         let deserialized: BmaRelationship = serde_json::from_str(&serialized).unwrap();
         assert_eq!(relationship, deserialized);
     }
 
     #[test]
-    #[should_panic]
+    // The validate method panics with an explicit precondition message when the
+    // element is not part of the enclosing structure; pinning the message keeps
+    // the test failing if the failure changes shape.
+    #[should_panic(expected = "validated relationship is not part of the `BmaNetwork`")]
     fn cannot_validate_when_not_in_network() {
         let relationship = BmaRelationship::default();
         let network = BmaNetwork::default();
-        relationship.validate(&network).unwrap();
+        assert_eq!(relationship.validate(&network).unwrap(), vec![]);
     }
 
     #[test]
@@ -247,7 +303,7 @@ mod tests {
         let v = BmaVariable::default();
         let r = BmaRelationship::default();
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
-        assert!(r.validate(&network).is_ok());
+        assert_eq!(r.validate(&network).unwrap(), vec![]);
     }
 
     #[test]
@@ -256,7 +312,7 @@ mod tests {
         let r = BmaRelationship::new_activator(0, 1, 0);
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
 
-        let issues = r.validate(&network).unwrap_err();
+        let issues = r.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![BmaRelationshipError::RegulatorVariableNotFound {
@@ -272,7 +328,7 @@ mod tests {
         let r = BmaRelationship::new_activator(0, 0, 1);
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
 
-        let issues = r.validate(&network).unwrap_err();
+        let issues = r.validate(&network).unwrap();
         assert_eq!(
             issues,
             vec![BmaRelationshipError::TargetVariableNotFound {
@@ -288,7 +344,7 @@ mod tests {
         let r = BmaRelationship::default();
         let network = BmaNetwork::new(vec![v], vec![r.clone(), r.clone()]);
 
-        let issues = r.validate(&network).unwrap_err();
+        let issues = r.validate(&network).unwrap();
         assert_eq!(issues, vec![BmaRelationshipError::IdNotUnique { id: 0 }]);
     }
 }

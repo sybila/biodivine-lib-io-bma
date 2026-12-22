@@ -21,9 +21,9 @@ pub(crate) struct JsonNetwork {
 impl From<BmaNetwork> for JsonNetwork {
     fn from(value: BmaNetwork) -> Self {
         JsonNetwork {
-            name: value.name,
-            variables: clone_into_vec(&value.variables),
-            relationships: clone_into_vec(&value.relationships),
+            name: value.name().to_owned(),
+            variables: clone_into_vec(value.variables()),
+            relationships: clone_into_vec(value.relationships()),
         }
     }
 }
@@ -32,14 +32,14 @@ impl From<(&JsonBmaModel, &JsonNetwork)> for BmaNetwork {
     fn from(value: (&JsonBmaModel, &JsonNetwork)) -> Self {
         let (model, network) = value;
 
-        BmaNetwork {
-            variables: network
+        BmaNetwork::from_parts(
+            network.name.clone(),
+            network
                 .variables
                 .iter()
                 .map(|var| BmaVariable::from((model, var)))
                 .collect::<Vec<_>>(),
-            relationships: clone_into_vec(&network.relationships),
-            name: network.name.clone(),
-        }
+            clone_into_vec(&network.relationships),
+        )
     }
 }

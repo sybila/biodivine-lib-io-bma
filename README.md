@@ -13,10 +13,18 @@ Rust library for working with models in the [BMA format](https://biomodelanalyze
 Currently supported features:
  - Input and output from both `.json` and `.xml` BMA files (to the best of our ability, parts of the format seem
    to have changed over the years).
- - Detection of model integrity issues:
+ - Detection of model integrity issues, each with a stable code and a severity (error or warning):
    - Invalid IDs, variable types, variable ranges, function expressions, etc.;
    - Invalid regulations and errors in regulation monotonicity;
    - Errors in function evaluation (division by zero, etc.).
  - Function evaluation, including the normalization process used by BMA.
- - Conversions between `BmaModel` and `biodivine-lib-param-bn::BooleanNetwork` (**including 
-   binarization of multivalued models**).
+
+Conversions between BMA and other model formats (such as `.aeon`), including the binarization of
+multi-valued models, are not a part of this library since version 0.2.0. They are the
+responsibility of [`biodivine-lib-io-logical`](https://github.com/sybila/biodivine-lib-io-logical).
+
+## Building
+
+The crate builds on Rust 1.95 and newer. `make verify` runs every gate: format,
+Clippy with warnings denied, the tests, a real build with the minimum Rust version, and rustdoc
+with warnings denied. See `AGENTS.md` for the contribution rules.

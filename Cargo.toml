@@ -1,6 +1,12 @@
+[workspace]
+members = [".", "biodivine-lib-io-bma-py-sys"]
+# A bare cargo command at the repository root selects the library alone. The wrapper crate is
+# built, linted and tested with `-p biodivine-lib-io-bma-py-sys`.
+default-members = ["."]
+
 [package]
 name = "biodivine-lib-io-bma"
-version = "0.1.5"
+version = "0.2.0"
 authors = ["Ondřej Huvar <xhuvar@fi.muni.cz>", "Samuel Pastva <sam.pastva@gmail.com>"]
 edition = "2024"
 description = "Library for working with models in the BMA format."
@@ -10,7 +16,7 @@ readme = "README.md"
 keywords = ["boolean-network", "BMA", "systems-biology"]
 categories = ["science", "simulation"]
 license = "MIT"
-rust-version = "1.88.0"
+rust-version = "1.95"
 
 [lib]
 name = "biodivine_lib_io_bma"
@@ -24,25 +30,13 @@ path = "src/bin/load_json.rs"
 name = "load-xml"
 path = "src/bin/load_xml.rs"
 
-[[bin]]
-name = "aeon_to_bma"
-path = "src/bin/aeon_to_bma.rs"
-
-[[bin]]
-name = "bma_to_aeon"
-path = "src/bin/bma_to_aeon.rs"
-
 [dependencies]
-biodivine-lib-bdd = ">=0.6.2, <1.0.0"
-biodivine-lib-param-bn = ">=0.7.2, <1.0.0"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+# `arbitrary_precision` keeps JSON numbers as their exact written text, which lets
+# the layout coordinates round-trip without floating-point loss.
+serde_json = { version = "1.0", features = ["arbitrary_precision"] }
 serde_with = "3.16"
 serde-xml-rs = "0.8"
-num-traits = "0.2"
 thiserror = "2.0"
-anyhow = "1.0"
-rust_decimal = { version = "1.37", features = ["macros"] }
-
-[dev-dependencies]
-test-generator = "0.3"
+rust_decimal = "1.37"
+cancel-this = { version = "0.6", default-features = false }

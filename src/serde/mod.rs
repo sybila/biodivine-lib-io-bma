@@ -1,12 +1,15 @@
+pub(crate) mod decimal;
 pub(crate) mod json;
 pub(crate) mod xml;
 
 pub(crate) mod quote_num;
 
 #[cfg(test)]
+mod round_trip_tests;
+
+#[cfg(test)]
 mod tests {
     use crate::{BmaModel, Validation};
-    use biodivine_lib_param_bn::BooleanNetwork;
     use std::collections::HashMap;
 
     fn xml_model_error_count() -> HashMap<&'static str, usize> {
@@ -166,17 +169,20 @@ mod tests {
             for file in std::fs::read_dir(folder).unwrap() {
                 let file = file.unwrap();
                 let file_name = file.file_name().to_str().unwrap().to_owned();
-                if !file_name.ends_with(".xml") {
+                if !std::path::Path::new(&file_name)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("xml"))
+                {
                     continue;
                 }
-                println!("File: {}/{}", folder, file_name);
+                println!("File: {folder}/{file_name}");
 
                 // XML Models have a lot of validation issues. So we are fine with the
                 // validation failing, as long as the errors do look reasonable based on
                 // manual inspection.
                 let xml_data = std::fs::read_to_string(file.path()).unwrap();
                 let model = BmaModel::from_xml_string(xml_data.as_str()).unwrap();
-                let path = format!("{}/{}", folder, file_name);
+                let path = format!("{folder}/{file_name}");
                 validate_model(path.as_str(), &model, &expected);
             }
         }
@@ -195,66 +201,34 @@ mod tests {
             for file in std::fs::read_dir(folder).unwrap() {
                 let file = file.unwrap();
                 let file_name = file.file_name().to_str().unwrap().to_owned();
-                if !file_name.ends_with(".json") {
+                if !std::path::Path::new(&file_name)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+                {
                     continue;
                 }
-                println!("File: {}/{}", folder, file_name);
+                println!("File: {folder}/{file_name}");
 
                 // JSON Models have fewer validation issues, but still have a bunch of problems
                 // related to duplicate or missing IDs.
                 let json_data = std::fs::read_to_string(file.path()).unwrap();
                 let model = BmaModel::from_json_string(json_data.as_str()).unwrap();
-                let path = format!("{}/{}", folder, file_name);
+                let path = format!("{folder}/{file_name}");
                 validate_model(path.as_str(), &model, &expected);
             }
         }
     }
 
-    #[test]
-    fn aeon_to_xml() {
-        let network = BooleanNetwork::try_from_file("./models/test.aeon").unwrap();
-        let model = BmaModel::try_from(&network).unwrap();
-
-        let model2 = BmaModel::from_xml_string(model.to_xml_string().unwrap().as_str()).unwrap();
-        let network2 = BooleanNetwork::try_from(model2).unwrap();
-
-        assert_eq!(network.num_vars(), network2.num_vars());
-        assert_eq!(
-            network.as_graph().regulations().count(),
-            network2.as_graph().regulations().count()
-        );
-    }
-
-    #[test]
-    fn aeon_to_json() {
-        let network = BooleanNetwork::try_from_file("./models/test.aeon").unwrap();
-        let model = BmaModel::try_from(&network).unwrap();
-
-        let model2 = BmaModel::from_json_string(model.to_json_string().unwrap().as_str()).unwrap();
-        let network2 = BooleanNetwork::try_from(model2).unwrap();
-
-        assert_eq!(network.num_vars(), network2.num_vars());
-        assert_eq!(
-            network.as_graph().regulations().count(),
-            network2.as_graph().regulations().count()
-        );
-    }
-
     fn validate_model(path: &str, model: &BmaModel, expected: &HashMap<&'static str, usize>) {
-        let errors = if let Err(errors) = model.validate() {
-            println!("\tValidation errors: {}", errors.len());
-            errors
-        } else {
-            println!("\tModel ok.");
-            vec![]
-        };
+        let errors = model.validate().unwrap();
+        println!("\tValidation errors: {}", errors.len());
 
         let mut is_ok = false;
         for (p, c) in expected {
             if *p == path {
                 if *c != errors.len() {
                     for e in &errors {
-                        println!("\tError: {}", e);
+                        println!("\tError: {e}");
                     }
                 }
                 assert_eq!(*c, errors.len());
@@ -263,7 +237,7 @@ mod tests {
         }
         if !is_ok {
             for e in &errors {
-                println!("\tError: {}", e);
+                println!("\tError: {e}");
             }
         }
         assert!(is_ok);

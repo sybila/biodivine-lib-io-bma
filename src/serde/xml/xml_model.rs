@@ -1,8 +1,8 @@
-use crate::serde::xml::{XmlContainers, XmlLayout, XmlRelationships, XmlVariables};
+use crate::serde::xml::{XmlContainers, XmlLayout, XmlRelationships, XmlVariable, XmlVariables};
 use crate::utils::clone_into_vec;
 use crate::{BmaLayout, BmaModel, BmaNetwork};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// An intermediate structure purely for deserializing XML BMA models.
 ///
@@ -13,8 +13,8 @@ use std::collections::HashMap;
 ///
 /// This structure is intended purely to simplify serialization. The serialized instances may
 /// contain semantically invalid data, such as incorrectly formatted update functions, or
-/// variables not matching in layout and model. The full correctness of the model is checked
-/// by the final `BmaModel` struct.
+/// variables not matching in layout and model. The correctness of the model is checked by the
+/// validation of the final `BmaModel`.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename = "Model")]
 pub(crate) struct XmlBmaModel {
@@ -65,44 +65,65 @@ impl XmlBmaModel {
 
 impl From<BmaModel> for XmlBmaModel {
     fn from(model: BmaModel) -> Self {
+        // The XML format stores the functional and the layout information of a
+        // variable together, so the export has to merge the two lists. A variable
+        // without a layout entry keeps the default layout values.
+        let layout_variables = model.layout().variables().iter();
+        let layout_variables: BTreeMap<_, _> = layout_variables.map(|v| (v.id(), v)).collect();
+        let variables = model
+            .network()
+            .variables()
+            .iter()
+            .map(|variable| match layout_variables.get(&variable.id()) {
+                Some(layout_variable) => {
+                    XmlVariable::from((variable.clone(), (*layout_variable).clone()))
+                }
+                None => XmlVariable::from(variable.clone()),
+            })
+            .collect();
         XmlBmaModel {
             variables: XmlVariables {
-                variable: clone_into_vec(&model.network.variables),
+                variable: variables,
             },
             relationships: XmlRelationships {
-                relationship: clone_into_vec(&model.network.relationships),
+                relationship: clone_into_vec(model.network().relationships()),
             },
             id: String::new(),
-            name: model.network.name.clone(),
-            description: model.layout.description.clone(),
-            layout: Some(model.layout.clone().into()),
+            name: model.network().name().to_owned(),
+            description: model.layout().description().to_owned(),
+            // The `Layout` element carries the zoom level and the pan position, which
+            // the JSON format does not model at all. Writing it unconditionally turned
+            // "no zoom/pan" into "zoom 0, pan (0, 0)" on the way back, so
+            // it is written only when the model actually has one of the two.
+            layout: (model.layout().zoom_level().is_some() || model.layout().pan().is_some())
+                .then(|| model.layout().clone().into()),
             containers: Some(XmlContainers {
-                container: clone_into_vec(&model.layout.containers),
+                container: clone_into_vec(model.layout().containers()),
             }),
-            biocheck_version: model.metadata.get("biocheck_version").cloned(),
-            created_date: model.metadata.get("created_date").cloned(),
-            modified_date: model.metadata.get("modified_date").cloned(),
+            biocheck_version: model.metadata().get("biocheck_version").cloned(),
+            created_date: model.metadata().get("created_date").cloned(),
+            modified_date: model.metadata().get("modified_date").cloned(),
         }
     }
 }
 
 impl From<XmlBmaModel> for BmaModel {
     fn from(value: XmlBmaModel) -> Self {
-        let network = BmaNetwork {
-            name: value.name.clone(),
-            variables: value
+        let network = BmaNetwork::from_parts(
+            value.name.clone(),
+            value
                 .variables
                 .variable
                 .iter()
                 .map(|v| (&value, v).into())
                 .collect::<Vec<_>>(),
-            relationships: clone_into_vec(&value.relationships.relationship),
-        };
+            clone_into_vec(&value.relationships.relationship),
+        );
 
         let layout = BmaLayout::from(&value);
 
         // Metadata can be constructed from various XML fields
-        let mut metadata = HashMap::new();
+        let mut metadata = BTreeMap::new();
         if let Some(biocheck_version) = &value.biocheck_version {
             metadata.insert("biocheck_version".to_string(), biocheck_version.clone());
         }
@@ -113,10 +134,6 @@ impl From<XmlBmaModel> for BmaModel {
             metadata.insert("modified_date".to_string(), modified_date.clone());
         }
 
-        BmaModel {
-            network,
-            layout,
-            metadata,
-        }
+        BmaModel::new(network, layout, metadata)
     }
 }

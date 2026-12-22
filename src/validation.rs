@@ -1,105 +1,176 @@
-use std::error::Error as StdError;
-use std::marker::PhantomData;
+use cancel_this::Cancellable;
+use std::error::Error;
+use std::fmt::{Display, Formatter};
 
-/// Error reporter is any object that can be used to collect errors during validation by
-/// [`Validation`] or [`ContextualValidation`] traits.
-///
-/// This is usually done directly by [`VecReporter`], or using a type wrapper constructed
-/// based on [`ErrorReporter::wrap`]. However, in most cases, users will just use `validate`
-/// methods that use the default vector reporter without caring too much about the underlying
-/// implementation.
-pub trait ErrorReporter<E: StdError>: Sized {
-    /// Report an error into this [`ErrorReporter`].
-    fn report<E2: Into<E>>(&mut self, error: E2);
+/// How serious a problem found by a validation is.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Severity {
+    /// The model is ambiguous, refers to something that does not exist, or has an update function
+    /// that cannot be used.
+    Error,
+    /// The meaning of the model is clear, but it is probably not what the author intended. For
+    /// example, an update function does not depend on one of the declared regulators.
+    Warning,
+}
 
-    /// Wrap a mutable reference to this [`ErrorReporter`] into a [`ReporterWrapper`]
-    /// which automatically performs type conversions from `E2`.
-    fn wrap<E2: StdError + Into<E>>(&mut self) -> ReporterWrapper<'_, E2, E, Self> {
-        ReporterWrapper {
-            inner: self,
-            _e1: PhantomData,
-            _e2: PhantomData,
+impl Display for Severity {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Severity::Error => write!(f, "error"),
+            Severity::Warning => write!(f, "warning"),
         }
     }
 }
 
-/// A simple [`ErrorReporter`] implementation that collects all errors into a vector.
-pub struct VecReporter<E: StdError> {
-    errors: Vec<E>,
-}
-
-/// A simple [`ErrorReporter`] implementation that defers to an internal [`ErrorReporter`]
-/// by performing type conversion from `E1` into `E2` using `Into`.
-pub struct ReporterWrapper<'a, E1: StdError + Into<E2>, E2: StdError, W: ErrorReporter<E2>> {
-    inner: &'a mut W,
-    _e1: PhantomData<E1>,
-    _e2: PhantomData<E2>,
-}
-
-impl<E1: StdError + Into<E2>, E2: StdError, W: ErrorReporter<E2>> ErrorReporter<E1>
-    for ReporterWrapper<'_, E1, E2, W>
-{
-    fn report<X: Into<E1>>(&mut self, error: X) {
-        self.inner.report(error.into());
-    }
-}
-
-impl<E: StdError> ErrorReporter<E> for VecReporter<E> {
-    fn report<X: Into<E>>(&mut self, error: X) {
-        self.errors.push(error.into());
-    }
-}
-
-/// Contextual validation trait is implemented by objects that can only be validated against a
-/// certain context. Usually, this happens when a certain type needs extra information to
-/// infer that all of its invariants are satisfied.
+/// Validation of an object that depends on its context. For example, a variable is only valid
+/// within a particular network, because its id must be unique there.
 ///
-/// Typically, the context is assumed to be immutable during validation.
-///
-/// Sometimes, you want to implement multiple validation scenarios (for example, a scenario that
-/// only finds errors and a scenario that finds warnings). In that case, you can wrap the `Context`
-/// into an additional wrapper type (e.g. `CheckErrors<Context>` and `CheckWarnings<Context>`).
-/// Then, you can provide several implementations of `ContextualValidation` that
-/// are parametrized by the context type.
-///
-/// Compared to `From` and `Into` traits, validation generally does not terminate when the first
-/// error is found. Instead, it collects all errors into a provided [`ErrorReporter`].
+/// See also [`Validation`] for objects that can be validated on their own.
 pub trait ContextualValidation<Context> {
-    /// The type of error that can be thrown during validation.
-    type Error: StdError;
+    /// The type of a problem that the validation can find.
+    type Error: Error;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, context: &Context, reporter: &mut R);
-
-    fn validate(&self, context: &Context) -> Result<(), Vec<Self::Error>> {
-        let mut reporter = VecReporter { errors: vec![] };
-        self.validate_all(context, &mut reporter);
-        if reporter.errors.is_empty() {
-            Ok(())
-        } else {
-            Err(reporter.errors)
-        }
-    }
+    /// Check this object within the given `context`, and return all problems that were found, in a
+    /// deterministic order. The list is empty when there are none.
+    ///
+    /// The result is an error only when a trigger of the [`cancel_this`] crate stops the
+    /// validation, see [`Validation::validate`].
+    fn validate(&self, context: &Context) -> Cancellable<Vec<Self::Error>>;
 }
 
-/// Validation trait is implemented by objects that can be validated.
+/// Validation of an object that does not depend on anything else, such as a whole model.
 ///
-/// Each validation process reports errors using a provided [`ErrorReporter`]. Compared to
-/// traits like `From` and `Into`, validation can typically produce more than one error.
-///
-/// If you need to validate objects whose behavior (or validity) depends on some additional
-/// context, consider implementing [`ContextualValidation`].
+/// See also [`ContextualValidation`] for objects that need additional information.
 pub trait Validation {
-    type Error: StdError;
+    /// The type of a problem that the validation can find.
+    type Error: Error;
 
-    fn validate_all<R: ErrorReporter<Self::Error>>(&self, reporter: &mut R);
+    /// Check this object, and return all problems that were found, in a deterministic order. The
+    /// list is empty when there are none.
+    ///
+    /// Each problem has a [`Severity`], so a model with a non-empty list can still be usable. See
+    /// for example [`BmaModelError::severity`](crate::BmaModelError::severity).
+    ///
+    /// The validation of an update function can take long when the variable has many regulators.
+    /// It can be stopped with the triggers of the [`cancel_this`] crate, for example with a
+    /// timeout. The result is an error only in this case; problems of the model are always in the
+    /// list.
+    fn validate(&self) -> Cancellable<Vec<Self::Error>>;
+}
 
-    fn validate(&self) -> Result<(), Vec<Self::Error>> {
-        let mut reporter = VecReporter { errors: vec![] };
-        self.validate_all(&mut reporter);
-        if reporter.errors.is_empty() {
-            Ok(())
-        } else {
-            Err(reporter.errors)
+#[cfg(test)]
+mod tests {
+    use crate::Severity::{Error, Warning};
+    use crate::{BmaModel, Severity, Validation};
+
+    /// The code and the severity of every problem of a model given by its JSON sections.
+    fn problems(
+        variables: &str,
+        relationships: &str,
+        layout: &str,
+    ) -> Vec<(&'static str, Severity)> {
+        let json = format!(
+            r#"{{"Model": {{"Variables": [{variables}], "Relationships": [{relationships}]}}, "Layout": {layout}}}"#
+        );
+        let model = BmaModel::from_json_string(&json).unwrap();
+        let issues = model.validate().unwrap();
+        issues.iter().map(|it| (it.code(), it.severity())).collect()
+    }
+
+    fn variable(id: u32, max: u32, formula: &str) -> String {
+        format!(r#"{{"Id": {id}, "RangeFrom": 0, "RangeTo": {max}, "Formula": "{formula}"}}"#)
+    }
+
+    fn relationship(id: u32, from: u32, to: u32, kind: &str) -> String {
+        format!(r#"{{"Id": {id}, "FromVariable": {from}, "ToVariable": {to}, "Type": "{kind}"}}"#)
+    }
+
+    #[test]
+    fn network_problems_have_codes_and_severities() {
+        let activator = relationship(1, 1, 2, "Activator");
+        let two = |formula: &str| [variable(1, 1, ""), variable(2, 1, formula)].join(",");
+
+        assert_eq!(problems(&two("var(1)"), &activator, "{}"), []);
+        // The declared relationship does not match the function.
+        for (formula, expected) in [
+            ("1", ("regulator-unused", Warning)),
+            ("1 - var(1)", ("regulator-monotonicity-mismatch", Warning)),
+            ("var(1) + var(7)", ("function-variable-unknown", Error)),
+            (
+                "var(1) + var(2)",
+                ("function-variable-not-regulator", Error),
+            ),
+            ("var(1) / 0", ("function-table-unavailable", Error)),
+            ("var(1) +", ("function-invalid", Error)),
+        ] {
+            assert_eq!(problems(&two(formula), &activator, "{}"), [expected]);
+        }
+        // A variable with a single level.
+        let constant = |formula: &str| [variable(1, 1, ""), variable(2, 0, formula)].join(",");
+        assert_eq!(
+            problems(&constant(""), &activator, "{}"),
+            [("constant-with-regulators", Warning)]
+        );
+        assert_eq!(
+            problems(&constant("3"), "", "{}"),
+            [("constant-with-update-function", Error)]
+        );
+        // Relationships.
+        for (relationship, expected) in [
+            (
+                relationship(1, 1, 7, "Activator"),
+                "relationship-target-unknown",
+            ),
+            (
+                relationship(1, 7, 7, "Activator"),
+                "relationship-regulator-unknown",
+            ),
+        ] {
+            assert!(problems(&two(""), &relationship, "{}").contains(&(expected, Error)));
+        }
+        let duplicate = [activator.clone(), activator].join(",");
+        assert_eq!(
+            problems(&two("var(1)"), &duplicate, "{}"),
+            [("relationship-id-not-unique", Error); 2]
+        );
+        let unknown = relationship(1, 1, 2, "Other");
+        assert!(
+            problems(&two("var(1)"), &unknown, "{}")
+                .contains(&("relationship-type-unknown", Error))
+        );
+    }
+
+    #[test]
+    fn layout_problems_have_codes_and_severities() {
+        let variables = variable(1, 1, "");
+        let entry = |id: u32, rest: &str| {
+            format!(r#"{{"Id": {id}, "PositionX": 0, "PositionY": 0{rest}}}"#)
+        };
+        for (entries, expected) in [
+            (entry(1, ""), vec![]),
+            (
+                entry(7, ""),
+                vec![("layout-variable-not-in-network", Error)],
+            ),
+            (
+                [entry(1, ""), entry(1, "")].join(","),
+                vec![("layout-variable-id-not-unique", Error); 2],
+            ),
+            (
+                entry(1, r#", "ContainerId": 7"#),
+                vec![("layout-variable-container-unknown", Error)],
+            ),
+            (
+                entry(1, r#", "Type": "Constant""#),
+                vec![("layout-variable-type-mismatch", Warning)],
+            ),
+            (
+                entry(1, r#", "Type": "Other""#),
+                vec![("layout-variable-type-unknown", Warning)],
+            ),
+        ] {
+            let layout = format!(r#"{{"Variables": [{entries}]}}"#);
+            assert_eq!(problems(&variables, "", &layout), expected);
         }
     }
 }

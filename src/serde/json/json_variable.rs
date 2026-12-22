@@ -26,10 +26,10 @@ pub(crate) struct JsonVariable {
 impl From<BmaVariable> for JsonVariable {
     fn from(value: BmaVariable) -> Self {
         JsonVariable {
-            id: value.id.into(),
-            name: value.name.clone(),
-            range_from: value.range.0.into(),
-            range_to: value.range.1.into(),
+            id: value.id().into(),
+            name: value.name().to_owned(),
+            range_from: value.min_level().into(),
+            range_to: value.max_level().into(),
             formula: value.formula_string(),
         }
     }
@@ -41,14 +41,18 @@ impl From<(&JsonBmaModel, &JsonVariable)> for BmaVariable {
 
         let variables = model.regulators(variable.id.into());
 
-        BmaVariable {
-            id: variable.id.into(),
-            name: variable.name.clone(),
-            range: (variable.range_from.into(), variable.range_to.into()),
-            formula: BmaUpdateFunction::parse_optional_with_hint(
-                variable.formula.as_str(),
-                &variables,
-            ),
-        }
+        let formula =
+            BmaUpdateFunction::parse_optional_with_hint(variable.formula.as_str(), &variables).map(
+                |parsed| match parsed {
+                    Ok(function) => crate::model::bma_variable::Formula::Valid(function),
+                    Err(error) => crate::model::bma_variable::Formula::Invalid(error),
+                },
+            );
+        crate::model::bma_variable::BmaVariable::from_parts(
+            variable.id.into(),
+            variable.name.clone(),
+            (variable.range_from.into(), variable.range_to.into()),
+            formula,
+        )
     }
 }

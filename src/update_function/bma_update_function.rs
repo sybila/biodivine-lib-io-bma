@@ -10,8 +10,93 @@ use std::sync::Arc;
 /// A wrapper type that stores [`BmaExpressionNodeData`] using an atomic reference counter
 /// such that it can be safely cloned without data duplication, or shared between threads
 /// (e.g. when using Python/JavaScript bindings).
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+///
+/// # Deep formulas
+///
+/// Printing, comparing, hashing, evaluating and dropping a function, and collecting its
+/// variables, walk the tree with an explicit work list, not with the call stack. A formula that
+/// nests thousands of groups or chains thousands of operators therefore does not overflow the
+/// stack. Cloning does not walk the tree at all.
 pub struct BmaUpdateFunction(Arc<BmaExpressionNodeData>);
+
+impl Clone for BmaUpdateFunction {
+    /// Cloning is a reference-count bump: the tree is shared, not copied, so cloning never
+    /// walks it.
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
+}
+
+// Whether the iterative drop is already running on this thread. The placeholder values the
+// drop leaves behind (`mk_constant(0)` and the shallow `Arc`s) are dropped through the same
+// `drop` when they go out of scope; without the guard each of those drops would start the
+// iterative drop again, and the recursion would never end.
+thread_local! {
+    static ITERATIVE_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+impl Drop for BmaUpdateFunction {
+    /// Drops the whole subtree without recursion: the uniquely-owned nodes are detached into
+    /// an explicit work list, and each is released only after its own children are gone. A
+    /// chain of a hundred thousand operators therefore cannot overflow the stack here. A
+    /// subtree that is still used by another function stays alive.
+    fn drop(&mut self) {
+        if ITERATIVE_DROP.with(|running| running.replace(true)) {
+            // Already inside the iterative drop: this value is one of the shallow
+            // placeholders, and releasing it is the compiler's field-drop work.
+            return;
+        }
+        let taken = std::mem::replace(self, Self::mk_constant(0));
+        let mut pending: Vec<Self> = vec![taken];
+        while let Some(mut node) = pending.pop() {
+            // The inner `Arc` moves out through `replace` on the field (a type with `Drop`
+            // cannot be partially moved); the node left behind holds a shallow constant.
+            let arc = std::mem::replace(
+                &mut node.0,
+                Arc::new(BmaExpressionNodeData::Terminal(Literal::Const(0))),
+            );
+            // `into_inner` returns the data to exactly one of the owners, even when several
+            // threads release the same node at once.
+            let Some(data) = Arc::into_inner(arc) else {
+                continue; // Another function still uses this node.
+            };
+            match data {
+                BmaExpressionNodeData::Terminal(_) => {}
+                BmaExpressionNodeData::Unary(_, child) => pending.push(child),
+                BmaExpressionNodeData::Arithmetic(_, left, right) => {
+                    pending.push(left);
+                    pending.push(right);
+                }
+                BmaExpressionNodeData::Aggregation(_, children) => {
+                    pending.extend(children);
+                }
+            }
+            // `data` holds no children any more; releasing it is shallow work.
+        }
+        ITERATIVE_DROP.with(|running| running.set(false));
+    }
+}
+
+impl std::fmt::Debug for BmaUpdateFunction {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "BmaUpdateFunction({:?})", self.as_data())
+    }
+}
+
+impl PartialEq for BmaUpdateFunction {
+    /// Structural equality of the trees.
+    fn eq(&self, other: &Self) -> bool {
+        self.as_data() == other.as_data()
+    }
+}
+
+impl Eq for BmaUpdateFunction {}
+
+impl std::hash::Hash for BmaUpdateFunction {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.as_data().hash(state);
+    }
+}
 
 /// Utility data access.
 impl BmaUpdateFunction {
@@ -148,30 +233,54 @@ impl From<BmaExpressionNodeData> for BmaUpdateFunction {
     }
 }
 
+/// One piece of the printing work list: text to write, or a sub-expression to print.
+enum Frame<'a> {
+    Text(String),
+    Function(&'a BmaUpdateFunction),
+}
+
 impl Display for BmaUpdateFunction {
+    /// Writes the formula in the BMA format: a unary operator applies to a parenthesized
+    /// argument, an arithmetic operator is written between parentheses, and an aggregation
+    /// separates its arguments with `", "`.
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        match self.as_data() {
-            BmaExpressionNodeData::Terminal(literal) => {
-                write!(f, "{literal}")
-            }
-            BmaExpressionNodeData::Unary(op, arg) => {
-                write!(f, "{op}({arg})")
-            }
-            BmaExpressionNodeData::Arithmetic(op, arg1, arg2) => {
-                write!(f, "({arg1} {op} {arg2})")
-            }
-            BmaExpressionNodeData::Aggregation(op, args) => {
-                write!(f, "{op}(")?;
-                if let Some(first) = args.first() {
-                    write!(f, "{first}")?;
+        let mut stack = vec![Frame::Function(self)];
+        while let Some(frame) = stack.pop() {
+            let function = match frame {
+                Frame::Text(text) => {
+                    f.write_str(&text)?;
+                    continue;
                 }
-                for arg in args.iter().skip(1) {
-                    write!(f, ", {arg}")?;
+                Frame::Function(function) => function,
+            };
+            // The stack returns the last frame first, so the frames are pushed in reverse.
+            match function.as_data() {
+                BmaExpressionNodeData::Terminal(literal) => write!(f, "{literal}")?,
+                BmaExpressionNodeData::Unary(op, arg) => {
+                    write!(f, "{op}(")?;
+                    stack.push(Frame::Text(")".to_string()));
+                    stack.push(Frame::Function(arg));
                 }
-                write!(f, ")")?;
-                Ok(())
+                BmaExpressionNodeData::Arithmetic(op, left, right) => {
+                    f.write_str("(")?;
+                    stack.push(Frame::Text(")".to_string()));
+                    stack.push(Frame::Function(right));
+                    stack.push(Frame::Text(format!(" {op} ")));
+                    stack.push(Frame::Function(left));
+                }
+                BmaExpressionNodeData::Aggregation(op, args) => {
+                    write!(f, "{op}(")?;
+                    stack.push(Frame::Text(")".to_string()));
+                    for (index, arg) in args.iter().enumerate().rev() {
+                        stack.push(Frame::Function(arg));
+                        if index > 0 {
+                            stack.push(Frame::Text(", ".to_string()));
+                        }
+                    }
+                }
             }
         }
+        Ok(())
     }
 }
 

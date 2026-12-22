@@ -1,0 +1,37 @@
+# biodivine-lib-io-bma-py-sys
+
+The thin PyO3 layer of [`biodivine-lib-io-bma`](../README.md): one Python class per public Rust
+item of the BMA model library, exposed through a `register(module)` function that the Python
+extension of the `biodivine-py` repository calls to build its `biodivine_sys.io_bma` module.
+
+## What is wrapped
+
+| Rust | Python |
+| --- | --- |
+| `BmaModel` | `BmaModel` — JSON and XML reading and writing, evaluation, validation, the XML expressiveness report |
+| `BmaNetwork`, `BmaVariable`, `BmaRelationship` | the network and its parts, with the editing methods, the default update functions, the function tables and validation |
+| `BmaLayout`, `BmaLayoutVariable`, `BmaLayoutContainer` | the layout; the constructors accept every property |
+| `BmaUpdateFunction`, `Formula`, `InvalidBmaExpression` | the update functions: parsing, printing, evaluation |
+| `Decimal` | `decimal.Decimal` of the Python standard library; arguments can also be `int` or `float` |
+| the error types | the exception hierarchy `BmaError` ← `BmaFormatError` (carries `kind`), `EvaluationError` (carries `kind` and the data of the failure), `InvalidExpressionError` (carries `expression`, `position`, `message`), `BmaEditError` |
+
+Building a function table and validation can take long for a variable with many regulators, so they
+release the GIL, and Ctrl+C interrupts them. `tests/cancellation.rs` checks this.
+
+## Verifying
+
+From the repository root:
+
+```sh
+cargo test -p biodivine-lib-io-bma-py-sys                                  # the tests
+cargo clippy -p biodivine-lib-io-bma-py-sys --all-targets -- -D warnings   # the lint gate
+```
+
+or the whole repository with `make verify`.
+
+The tests read the repository's own sample models under `../models/`; the hand-written fixtures
+are recorded in `test-inputs/README.md`.
+
+## Licence
+
+MIT, like the library it wraps.

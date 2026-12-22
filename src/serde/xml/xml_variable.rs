@@ -1,6 +1,6 @@
+use crate::serde::decimal::XmlDecimal;
 use crate::serde::xml::XmlBmaModel;
 use crate::update_function::BmaUpdateFunction;
-use crate::utils::{decimal_or_default, f64_or_default};
 use crate::{BmaLayoutVariable, BmaVariable, VariableType};
 use serde::{Deserialize, Serialize};
 
@@ -31,11 +31,11 @@ pub(crate) struct XmlVariable {
     #[serde(default, rename = "Type")]
     pub r#type: String,
     #[serde(default, rename = "PositionX")]
-    pub position_x: f64,
+    pub position_x: XmlDecimal,
     #[serde(default, rename = "PositionY")]
-    pub position_y: f64,
+    pub position_y: XmlDecimal,
     #[serde(default, rename = "Angle")]
-    pub angle: f64,
+    pub angle: XmlDecimal,
     #[serde(default, rename = "ContainerId")]
     pub container_id: Option<u32>,
     #[serde(default, rename = "CellX")]
@@ -47,15 +47,15 @@ pub(crate) struct XmlVariable {
 impl From<BmaVariable> for XmlVariable {
     fn from(value: BmaVariable) -> Self {
         XmlVariable {
-            id: value.id,
-            name: value.name.clone(),
-            range_from: value.range.0,
-            range_to: value.range.1,
+            id: value.id(),
+            name: value.name().to_owned(),
+            range_from: value.min_level(),
+            range_to: value.max_level(),
             formula: value.formula_string(),
             r#type: String::default(),
-            position_x: 0.0,
-            position_y: 0.0,
-            angle: 0.0,
+            position_x: XmlDecimal::default(),
+            position_y: XmlDecimal::default(),
+            angle: XmlDecimal::default(),
             container_id: None,
             cell_x: None,
             cell_y: None,
@@ -67,12 +67,12 @@ impl From<(BmaVariable, BmaLayoutVariable)> for XmlVariable {
     fn from(value: (BmaVariable, BmaLayoutVariable)) -> Self {
         let (variable, layout) = value;
         let mut variable = XmlVariable::from(variable);
-        variable.r#type = layout.r#type.to_string();
-        variable.position_x = f64_or_default(layout.position.0);
-        variable.position_y = f64_or_default(layout.position.1);
-        variable.angle = f64_or_default(layout.angle);
-        variable.container_id = layout.container_id;
-        if let Some((x, y)) = layout.cell {
+        variable.r#type = layout.variable_type().to_string();
+        variable.position_x = XmlDecimal(layout.position().0);
+        variable.position_y = XmlDecimal(layout.position().1);
+        variable.angle = XmlDecimal(layout.angle());
+        variable.container_id = layout.container_id();
+        if let Some((x, y)) = layout.cell() {
             variable.cell_x = Some(x);
             variable.cell_y = Some(y);
         }
@@ -86,15 +86,19 @@ impl From<(&XmlBmaModel, &XmlVariable)> for BmaVariable {
 
         let variables = model.regulators(variable.id);
 
-        BmaVariable {
-            id: variable.id,
-            name: variable.name.clone(),
-            range: (variable.range_from, variable.range_to),
-            formula: BmaUpdateFunction::parse_optional_with_hint(
-                variable.formula.as_str(),
-                &variables,
-            ),
-        }
+        let formula =
+            BmaUpdateFunction::parse_optional_with_hint(variable.formula.as_str(), &variables).map(
+                |parsed| match parsed {
+                    Ok(function) => crate::model::bma_variable::Formula::Valid(function),
+                    Err(error) => crate::model::bma_variable::Formula::Invalid(error),
+                },
+            );
+        crate::model::bma_variable::BmaVariable::from_parts(
+            variable.id,
+            variable.name.clone(),
+            (variable.range_from, variable.range_to),
+            formula,
+        )
     }
 }
 
@@ -105,18 +109,15 @@ impl From<XmlVariable> for BmaLayoutVariable {
             (Some(x), Some(y)) => Some((x, y)),
             _ => None,
         };
-        BmaLayoutVariable {
-            id: value.id,
-            container_id: value.container_id,
-            r#type: VariableType::from(value.r#type.as_str()),
-            name: value.name.clone(),
-            description: String::default(),
-            position: (
-                decimal_or_default(value.position_x),
-                decimal_or_default(value.position_y),
-            ),
-            angle: decimal_or_default(value.angle),
+        BmaLayoutVariable::from_parts(
+            value.id,
+            value.container_id,
+            VariableType::from(value.r#type.as_str()),
+            value.name.clone(),
+            String::default(),
+            (value.position_x.0, value.position_y.0),
+            value.angle.0,
             cell,
-        }
+        )
     }
 }
