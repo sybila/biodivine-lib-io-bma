@@ -10,8 +10,6 @@
 #   * the minimum-Rust-version gate is a real build with the oldest toolchain the crate declares
 #     (`rust-version` in Cargo.toml), not a version-string check; it covers the tests too.
 #   * rustdoc runs with warnings denied, so a broken link fails the gate.
-#   * the tests read the model files under `models/`, which the repository tracks; no external
-#     corpus or environment variable is needed.
 #   * the last section runs the gates of the Python wrapper crate
 #     (`biodivine-lib-io-bma-py-sys`).
 set -uo pipefail

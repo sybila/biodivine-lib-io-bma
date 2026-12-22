@@ -26,15 +26,12 @@ the library alone (`default-members`); the wrapper is built, linted and tested t
   the same gates for the Python wrapper crate. It must pass before a change is committed.
 - `make build`, `make test`, `make lint`, `make docs` run single gates; `make verify-py-sys`
   runs the wrapper crate's gates alone.
-- The tests read the model files under `models/`, which the repository tracks. They need no
-  environment variable and no network.
 
 ## Rules
 
 - Work on a branch, never directly on `main`. Commit small, self-contained steps. Never push.
-- `models/` holds the repository's own sample models. Do not commit new model files from
-  external corpora; tests that need them read a directory from an environment variable and
-  skip when it is unset.
+- `models/` holds the sample models that the tests read; `models/readme.md` describes where they
+  come from. Do not add models from other collections.
 - Dependencies point one way: this crate never depends on `biodivine-lib-io-logical` or on
   any other format crate. New dependencies need a reason in the commit message, and the
   build must work offline.

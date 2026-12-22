@@ -13,7 +13,7 @@ pub fn bma_module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     Ok(module)
 }
 
-/// The repository's own model directories (tracked data, not an external corpus).
+/// The repository's own model directories.
 pub fn models_dir(name: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../models")

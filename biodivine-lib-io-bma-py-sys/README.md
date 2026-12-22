@@ -34,7 +34,7 @@ cargo clippy -p biodivine-lib-io-bma-py-sys --all-targets -- -D warnings   # the
 or the whole repository with `make verify`.
 
 The tests read the repository's own sample models under `../models/`; the hand-written fixtures
-are recorded in `test-inputs/README.md`. No external corpus, no network.
+are recorded in `test-inputs/README.md`.
 
 ## Licence
 
