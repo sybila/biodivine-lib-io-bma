@@ -310,3 +310,19 @@ fn model_setters() {
     *model.layout_mut() = BmaLayout::default();
     assert_eq!(model.layout(), &BmaLayout::default());
 }
+
+/// Removing one of two variables with the same id repairs the network, so the relationships of the
+/// other variable must stay.
+#[test]
+fn network_remove_variable_with_a_duplicate_id() {
+    let variable = |name: &str| BmaVariable::new_boolean(1, name, None);
+    let relationship = BmaRelationship::new_activator(1, 1, 1);
+    let mut network = BmaNetwork::new(
+        vec![variable("a"), variable("b")],
+        vec![relationship.clone()],
+    );
+    assert_eq!(network.remove_variable(1), Ok(variable("a")));
+    assert_eq!(network.relationships(), [relationship]);
+    assert_eq!(network.remove_variable(1), Ok(variable("b")));
+    assert_eq!(network.relationships(), []);
+}
