@@ -3,7 +3,7 @@
 ## 0.2.0
 
 Several bugs are fixed, and the API is cleaned up: the model types are encapsulated, the
-errors carry data, and layout numbers and most errors no longer use types of other libraries.
+errors carry data, and layout numbers and errors no longer use types of other libraries.
 
 Fixes:
 
@@ -56,7 +56,7 @@ Breaking changes:
 - **The metadata of a model is a `BTreeMap`** instead of a `HashMap`.
 - **`to_json_string`/`from_json_string`/`to_json_string_pretty`/`to_xml_string`/
   `from_xml_string` return `BmaFormatError`** instead of `serde_json::Error` and
-  `serde_xml_rs::Error`.
+  `serde_xml_rs::Error`. It holds the format, the message and, for JSON, the position.
 - **The derived serde shape of the model types changes with the field names** (for example a
   relationship serialises `source`/`target`/`relationship_type` now). The file formats go
   through the JSON/XML layer, whose wire names are unchanged.

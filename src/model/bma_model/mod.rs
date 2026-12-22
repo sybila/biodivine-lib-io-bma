@@ -1,5 +1,6 @@
 #[cfg(feature = "param-bn")]
 pub(crate) mod conversion_error;
+pub(crate) mod format_error;
 pub(crate) mod xml_report;
 
 // The `.aeon` conversions need `biodivine-lib-param-bn` (feature `param-bn`).
@@ -8,6 +9,7 @@ pub(crate) mod from_aeon;
 #[cfg(feature = "param-bn")]
 pub(crate) mod into_aeon;
 
+use crate::BmaFormatError;
 use crate::serde::json::JsonBmaModel;
 use crate::serde::xml::XmlBmaModel;
 use crate::{
@@ -99,20 +101,21 @@ impl BmaModel {
 
     /// Convert the `BmaModel` into a BMA compatible JSON string.
     pub fn to_json_string(&self) -> Result<String, BmaFormatError> {
-        serde_json::to_string(&JsonBmaModel::from(self.clone())).map_err(BmaFormatError::from)
+        serde_json::to_string(&JsonBmaModel::from(self.clone()))
+            .map_err(|error| BmaFormatError::from_json_error(&error))
     }
 
     /// Same as [`BmaModel::to_json_string`], but using a human-readable JSON formatting.
     pub fn to_json_string_pretty(&self) -> Result<String, BmaFormatError> {
         serde_json::to_string_pretty(&JsonBmaModel::from(self.clone()))
-            .map_err(BmaFormatError::from)
+            .map_err(|error| BmaFormatError::from_json_error(&error))
     }
 
     /// Create a new BMA model from a model string in the BMA JSON format.
     pub fn from_json_string(json_str: &str) -> Result<Self, BmaFormatError> {
         serde_json::from_str::<JsonBmaModel>(json_str)
             .map(BmaModel::from)
-            .map_err(BmaFormatError::from)
+            .map_err(|error| BmaFormatError::from_json_error(&error))
     }
 
     /// Create a new BMA model from a model string in XML format.
@@ -120,12 +123,13 @@ impl BmaModel {
     pub fn from_xml_string(xml_str: &str) -> Result<Self, BmaFormatError> {
         serde_xml_rs::from_str::<XmlBmaModel>(xml_str)
             .map(BmaModel::from)
-            .map_err(BmaFormatError::from)
+            .map_err(|error| BmaFormatError::from_xml_error(&error))
     }
 
     /// Convert the `BmaModel` into a BMA compatible XML string.
     pub fn to_xml_string(&self) -> Result<String, BmaFormatError> {
-        serde_xml_rs::to_string(&XmlBmaModel::from(self.clone())).map_err(BmaFormatError::from)
+        serde_xml_rs::to_string(&XmlBmaModel::from(self.clone()))
+            .map_err(|error| BmaFormatError::from_xml_error(&error))
     }
 
     /// Create a new BMA model with a given network, layout, and metadata.
@@ -165,29 +169,6 @@ impl BmaModel {
     pub fn get_max_var_level(&self) -> u32 {
         self.max_variable_level()
     }
-}
-
-/// Why reading or writing one of the two file formats of this crate failed.
-///
-/// The formats are JSON and XML; the error says which one failed and carries the underlying
-/// error, whose own message says what is wrong and where.
-#[derive(Error, Debug)]
-#[non_exhaustive]
-pub enum BmaFormatError {
-    /// The JSON could not be read or written.
-    #[error("the JSON could not be read or written: {source}")]
-    Json {
-        /// The underlying JSON error.
-        #[from]
-        source: serde_json::Error,
-    },
-    /// The XML could not be read or written.
-    #[error("the XML could not be read or written: {source}")]
-    Xml {
-        /// The underlying XML error.
-        #[from]
-        source: serde_xml_rs::Error,
-    },
 }
 
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]

@@ -36,8 +36,9 @@ pub mod update_function;
 pub use crate::decimal::BmaDecimal;
 #[cfg(feature = "param-bn")]
 pub use crate::model::bma_model::conversion_error::BooleanNetworkConversionError;
+pub use crate::model::bma_model::format_error::BmaFormatError;
 pub use crate::model::bma_model::xml_report::XmlExpressivenessIssue;
-pub use crate::model::bma_model::{BmaFormatError, BmaModel, BmaModelError};
+pub use crate::model::bma_model::{BmaModel, BmaModelError};
 pub use crate::model::bma_network::{BmaNetwork, BmaNetworkError};
 pub use crate::model::bma_relationship::{BmaRelationship, BmaRelationshipError, RelationshipType};
 pub use crate::model::bma_variable::{BmaVariable, BmaVariableError, Formula, RegulatorErrorType};
