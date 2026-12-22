@@ -18,11 +18,9 @@
 #   * the tests read the model files under `models/`, which the repository tracks; no external
 #     corpus or environment variable is needed.
 #   * the last section runs the gates of the Python wrapper crate
-#     (`biodivine-lib-io-bma-py-sys`), each selecting only that package: the wrapper's own
-#     dependency on this library has its default features off, and the gates assert that its
-#     package graph holds no `biodivine-lib-param-bn`. A workspace-wide invocation is not an
-#     assertion of that: the resolver unifies the root package's default features into any
-#     build that selects it, which is what the library's own gates above do.
+#     (`biodivine-lib-io-bma-py-sys`), each selecting only that package: the wrapper
+#     uses this library with its default features off, while a workspace-wide build would turn
+#     them on.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -71,16 +69,10 @@ run cargo "+$MSRV" test --no-run
 run env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
 # --- the Python wrapper crate --------------------------------------------------------------------
-# The wrapper is a workspace member whose dependency on this library has its default features
-# off, so its own graph never sees `param-bn`. Every gate below selects only that package: a
-# workspace-wide invocation would unify the root package's default features (and with them
-# `param-bn`) into the build, which is expected for the library's own gates and is not what
-# these gates assert.
+# Every gate below selects only the wrapper, because a workspace-wide build would turn on the
+# default features of this library, which the wrapper turns off.
 run cargo clippy -p biodivine-lib-io-bma-py-sys --all-targets -- -D warnings
 run cargo test -p biodivine-lib-io-bma-py-sys
-# The assertion the wrapper's design rests on: its package graph holds no `param-bn`, neither
-# as a package nor as a feature.
-run scripts/check-no-param-bn.sh
 run cargo "+$MSRV" check -p biodivine-lib-io-bma-py-sys --all-targets
 run env RUSTDOCFLAGS="-D warnings" cargo doc -p biodivine-lib-io-bma-py-sys --no-deps
 

@@ -5,9 +5,7 @@ item of the BMA model library, exposed through a `register(module)` function tha
 extension of the `biodivine-py` repository calls to build its `biodivine_sys.io_bma` module.
 
 The wrappers mirror the library **without** its `param-bn` feature — the conversions to
-`biodivine-lib-param-bn` are not reachable from Python through this crate, and the repository's
-verify script asserts that `biodivine-lib-param-bn` is absent from this package's dependency
-graph (`cargo tree -p biodivine-lib-io-bma-py-sys`).
+`biodivine-lib-param-bn` are not reachable from Python through this crate.
 
 ## What is wrapped
 
@@ -36,8 +34,7 @@ cargo test -p biodivine-lib-io-bma-py-sys                                  # the
 cargo clippy -p biodivine-lib-io-bma-py-sys --all-targets -- -D warnings   # the lint gate
 ```
 
-or the whole repository with `make verify`, whose script runs these gates and the assertions
-that the package's graph holds no `biodivine-lib-param-bn`.
+or the whole repository with `make verify`.
 
 The tests read the repository's own sample models under `../models/`; the hand-written fixtures
 are recorded in `test-inputs/README.md`. No external corpus, no network.

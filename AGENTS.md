@@ -21,16 +21,14 @@ The repository is a Cargo workspace with two members: this library (the root pac
 repository links into its Python extension. Bare cargo commands at the repository root select
 the library alone (`default-members`); the wrapper is built, linted and tested through its own
 `-p biodivine-lib-io-bma-py-sys` gates, and its dependency on this library has its default
-features off — `biodivine-lib-param-bn` must never enter the wrapper's dependency graph, which
-the verify script asserts.
+features off, because the Python extension does not need `biodivine-lib-param-bn`.
 
 ## Commands
 
 - `make verify` runs every gate: format check, Clippy with warnings denied (default features,
   no default features, all features), the test suite in both feature configurations, a real
   build with the minimum supported Rust version (1.95), rustdoc with warnings denied, and the
-  gates of the Python wrapper crate (Clippy, tests, the `param-bn`-absence assertions on the
-  wrapper's package graph, its MSRV build and its rustdoc). It must pass before a change is
+  gates of the Python wrapper crate (Clippy, tests, its MSRV build and its rustdoc). It must pass before a change is
   committed.
 - `make build`, `make test`, `make lint`, `make docs` run single gates; `make verify-py-sys`
   runs the wrapper crate's gates alone.

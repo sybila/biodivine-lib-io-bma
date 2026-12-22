@@ -4,8 +4,7 @@
 //! [`register`], which the Python extension of the `biodivine-py` repository calls to build
 //! its `biodivine_sys.io_bma` module. The wrappers mirror the library **without** its
 //! `param-bn` feature: the conversions to `biodivine-lib-param-bn` are not reachable from
-//! Python through this crate, and a gate of the repository's verify script asserts that
-//! `biodivine-lib-param-bn` is absent from this crate's dependency graph.
+//! Python through this crate.
 //!
 //! What the wrappers cover:
 //!
