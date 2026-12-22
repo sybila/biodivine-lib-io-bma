@@ -33,7 +33,7 @@ create_exception!(
     EvaluationError,
     BmaError,
     "The evaluation of an update function failed. The exception carries `kind`: a stable \
-     kebab-case code (`\"missing-input\"`, `\"division-by-zero\"`, `\"empty-aggregation\"`, \
+     kebab-case code (`\"missing-input\"`, `\"division-by-zero\"`, `\"overflow\"`, `\"empty-aggregation\"`, \
      `\"unknown-variable\"`, `\"invalid-formula\"`, `\"missing-update-function\"`, \
      `\"negative-constant\"`, `\"constant-mismatch\"`, `\"evaluation\"`), and the data of the \
      failure: `var_id`, `function`, `expression`, `value` and `level`, each `None` when the \
@@ -88,6 +88,9 @@ pub(crate) fn evaluation_error_to_pyerr(
             ("missing-input", Some(*var_id), None, None, None, None)
         }
         RustEvaluationError::DivisionByZero => ("division-by-zero", None, None, None, None, None),
+        RustEvaluationError::Overflow { operator } => {
+            ("overflow", None, Some(operator.clone()), None, None, None)
+        }
         RustEvaluationError::EmptyAggregation { function } => (
             "empty-aggregation",
             None,

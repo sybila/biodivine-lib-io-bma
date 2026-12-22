@@ -119,3 +119,17 @@ for value in (float("nan"), float("inf"), 1e300):
         raise AssertionError(value)
 "#);
 }
+
+/// A result too large for a decimal raises an error that names the operator.
+#[test]
+fn overflow_raises_the_evaluation_error() {
+    run(r#"
+function = io.BmaUpdateFunction.parse("2000000000 * 2000000000 * 2000000000 * 2000000000", None)
+try:
+    function.evaluate({})
+except io.EvaluationError as error:
+    assert (error.kind, error.function) == ("overflow", "*")
+else:
+    raise AssertionError("the overflow was not reported")
+"#);
+}

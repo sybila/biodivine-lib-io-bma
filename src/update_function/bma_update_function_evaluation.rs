@@ -38,6 +38,12 @@ pub enum EvaluationError {
     /// A division of the function divides by zero.
     #[error("the function divides by zero")]
     DivisionByZero,
+    /// An intermediate result is too large for a decimal number (above roughly `7.9e28`).
+    #[error("a result of the operator `{operator}` is too large")]
+    Overflow {
+        /// The operator or the aggregation whose result is too large.
+        operator: String,
+    },
     /// An aggregation of the function holds no arguments.
     #[error("the aggregation `{function}` requires at least one argument")]
     EmptyAggregation {
@@ -243,17 +249,16 @@ impl BmaVariable {
     #[must_use]
     pub fn normalize_output_level(&self, value: BmaDecimal) -> u32 {
         let value = value.decimal();
-        let (low, high) = (i64::from(self.min_level()), i64::from(self.max_level()));
+        let (low, high) = (self.min_level(), self.max_level());
         // BMA seems to be using round half up / round half away from zero convention, which
         // is also implemented here. However, if you see any weird behavior in your results,
         // it may be good to make sure this is actually the correct rounding.
         let raw_result = value.round_dp_with_strategy(0, MidpointAwayFromZero);
-        let raw_result = i64::try_from(raw_result)
-            .expect("Invariant violation: Rounded output level is not a 64-bit number.");
 
+        // Truncate before the conversion, because the value can be too large for an integer.
         // The `u32` conversion must succeed because the number now fits into the bounds
         // of the variable, which are defined as `u32` values.
-        let trunc_result = max(min(raw_result, high), low);
+        let trunc_result = max(min(raw_result, Decimal::from(high)), Decimal::from(low));
         u32::try_from(trunc_result).expect("Invariant violation: Result must fit into `u32`")
     }
 
@@ -335,7 +340,7 @@ impl BmaUpdateFunction {
     /// ```
     ///
     /// The function returns an error if the `valuation` does not contain all required variables,
-    /// if there is division by zero, or if one of the aggregation operators has no arguments. Note
+    /// if there is division by zero, if an intermediate result is too large, or if one of the aggregation operators has no arguments. Note
     /// that aggregation operations with no arguments should be caught as errors by the parser
     /// or constructor, but the user could make a custom function with no arguments.
     ///
@@ -371,15 +376,18 @@ fn evaluate_post_order(
             BmaExpressionNodeData::Arithmetic(operator, _, _) => {
                 let right = pop_value(&mut values);
                 let left = pop_value(&mut values);
-                match operator {
-                    ArithOp::Plus => left + right,
-                    ArithOp::Minus => left - right,
-                    ArithOp::Mult => left * right,
+                let result = match operator {
+                    ArithOp::Plus => left.checked_add(right),
+                    ArithOp::Minus => left.checked_sub(right),
+                    ArithOp::Mult => left.checked_mul(right),
                     ArithOp::Div if right.is_zero() => {
                         return Err(EvaluationError::DivisionByZero);
                     }
-                    ArithOp::Div => left / right,
-                }
+                    ArithOp::Div => left.checked_div(right),
+                };
+                result.ok_or_else(|| EvaluationError::Overflow {
+                    operator: operator.to_string(),
+                })?
             }
             BmaExpressionNodeData::Unary(function, _) => {
                 let value = pop_value(&mut values);
@@ -396,7 +404,12 @@ fn evaluate_post_order(
                 let result = match function {
                     AggregateFn::Avg if arguments.is_empty() => None,
                     AggregateFn::Avg => {
-                        let sum: Decimal = arguments.iter().copied().sum();
+                        let sum = arguments
+                            .iter()
+                            .try_fold(Decimal::ZERO, |sum, value| sum.checked_add(*value))
+                            .ok_or_else(|| EvaluationError::Overflow {
+                                operator: function.to_string(),
+                            })?;
                         Some(sum / Decimal::from(arguments.len()))
                     }
                     AggregateFn::Max => arguments.iter().copied().max(),
@@ -629,6 +642,43 @@ mod tests {
                     function: function.to_string()
                 })
             );
+        }
+    }
+
+    #[test]
+    fn overflow_is_an_error() {
+        use crate::update_function::EvaluationError;
+        use crate::{BmaNetwork, BmaVariable};
+
+        // About 7.92e28, just below the largest decimal.
+        let large = "(2000000000 * 2000000000 * 1980000000 * 10)";
+        for (text, operator) in [
+            (format!("{large} + {large}"), "+"),
+            (format!("0 - {large} - {large}"), "-"),
+            (format!("{large} * 2"), "*"),
+            (format!("{large} / (1 / 2)"), "/"),
+            (format!("avg({large}, {large})"), "avg"),
+        ] {
+            let function = BmaUpdateFunction::try_from(text.as_str()).unwrap();
+            let expected = EvaluationError::Overflow {
+                operator: operator.to_string(),
+            };
+            assert_eq!(
+                function.evaluate_raw(&BTreeMap::new()),
+                Err(expected.clone()),
+                "{text}"
+            );
+            let variable = BmaVariable::new_boolean(1, "a", Some(function));
+            let network = BmaNetwork::new(vec![variable], Vec::new());
+            assert_eq!(network.evaluate(1, &BTreeMap::new()), Err(expected));
+        }
+
+        // A large result that is still a decimal is truncated to the range of the variable.
+        for (text, expected) in [(large.to_string(), 3), (format!("0 - {large}"), 1)] {
+            let function = BmaUpdateFunction::try_from(text.as_str()).unwrap();
+            let variable = BmaVariable::new(1, "a", (1, 3), Some(function));
+            let network = BmaNetwork::new(vec![variable], Vec::new());
+            assert_eq!(network.evaluate(1, &BTreeMap::new()), Ok(expected));
         }
     }
 

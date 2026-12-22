@@ -12,6 +12,7 @@ Fixes:
   back. Names such as `IL-2` or `p53.act` were written unchanged before.
 - Too deeply nested update functions are an error instead of a stack overflow, and long or deep
   functions can be evaluated, printed and compared without one.
+- Evaluating a function whose values are too large is an error instead of a panic.
 - Reading, writing and reading a JSON model again gives an equal model, including the layout
   coordinates.
 - A layout coordinate that is not a number, or is out of range, is an error. It was read as zero
