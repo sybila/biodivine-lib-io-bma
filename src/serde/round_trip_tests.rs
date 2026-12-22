@@ -8,7 +8,7 @@ use crate::{
     BmaDecimal, BmaLayout, BmaLayoutVariable, BmaModel, BmaNetwork, BmaVariable,
     XmlExpressivenessIssue,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn model_files() -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
@@ -81,34 +81,65 @@ fn seventeen_digit_coordinates_survive_the_round_trip() {
     assert_eq!(first, second);
 }
 
-/// Apply to a model exactly the differences the report says the XML
-/// representation cannot preserve, so that it can be compared with the result
-/// of the round trip.
-fn without_reported_losses(mut model: BmaModel) -> BmaModel {
+/// The model that the XML round trip of `model` should give: the reported issues are applied,
+/// followed by the documented changes of the layout entries that are not reported. A difference
+/// that is neither stays in the result, so a comparison with the real round trip finds it.
+fn expected_after_xml(mut model: BmaModel) -> BmaModel {
+    let mut repeated = BTreeSet::new();
     for issue in model.xml_expressiveness_issues() {
+        let entries = model.layout_mut().variables_mut();
+        // Changes that concern an existing entry apply to the first one with the given id.
+        let first = |id: u32| entries.iter().position(|entry| entry.id() == id).unwrap();
         match issue {
+            XmlExpressivenessIssue::NetworkVariableDuplicate { variable_id } => {
+                repeated.insert(variable_id);
+            }
             XmlExpressivenessIssue::LayoutVariableDescription { variable_id, .. } => {
-                if let Some(lv) = model.layout_mut().variable_mut(variable_id) {
-                    lv.set_description(String::new());
-                }
+                let index = first(variable_id);
+                entries[index].set_description("");
             }
             XmlExpressivenessIssue::LayoutVariableNameDiffers {
                 variable_id,
                 kept_name,
                 ..
             } => {
-                if let Some(lv) = model.layout_mut().variable_mut(variable_id) {
-                    lv.set_name(kept_name);
-                }
+                let index = first(variable_id);
+                entries[index].set_name(kept_name);
+            }
+            XmlExpressivenessIssue::LayoutVariableNotInNetwork { variable_id } => {
+                let index = first(variable_id);
+                entries.remove(index);
+            }
+            XmlExpressivenessIssue::LayoutVariableDuplicate { variable_id } => {
+                let last = entries.iter().rposition(|entry| entry.id() == variable_id);
+                entries.remove(last.unwrap());
             }
             XmlExpressivenessIssue::MetadataKey { key } => {
                 model.metadata_mut().remove(&key);
             }
-            // The enum is `#[non_exhaustive]`; a future variant cannot occur here
-            // because the round trip below is asserted equal for the current ones.
-            _ => {}
         }
     }
+
+    // One entry per network variable, in the order of the network.
+    let mut entries = std::mem::take(model.layout_mut().variables_mut());
+    let mut ordered = Vec::new();
+    for variable in model.network().variables() {
+        let id = variable.id();
+        let index = entries.iter().position(|entry| entry.id() == id);
+        ordered.push(match index {
+            None => BmaLayoutVariable::new(id, variable.name(), None),
+            Some(index) if repeated.contains(&id) => {
+                let mut entry = entries[index].clone();
+                entry.set_name(variable.name());
+                entry
+            }
+            Some(index) => entries.remove(index),
+        });
+    }
+    entries.retain(|entry| !repeated.contains(&entry.id()));
+    // Whatever remains here should have been reported.
+    ordered.append(&mut entries);
+    *model.layout_mut().variables_mut() = ordered;
     model
 }
 
@@ -116,6 +147,7 @@ fn without_reported_losses(mut model: BmaModel) -> BmaModel {
 fn xml_round_trip_changes_nothing_beyond_what_is_reported() {
     let mut count = 0;
     let mut clean = 0;
+    let mut equal = 0;
     for path in model_files() {
         count += 1;
         let data = std::fs::read_to_string(&path).unwrap();
@@ -130,15 +162,12 @@ fn xml_round_trip_changes_nothing_beyond_what_is_reported() {
         let issues = first.xml_expressiveness_issues();
         if issues.is_empty() {
             clean += 1;
-            assert_eq!(
-                first,
-                second,
-                "a model with no reported loss changed in the XML round trip at {}",
-                path.display()
-            );
+        }
+        if first == second {
+            equal += 1;
         }
         assert_eq!(
-            without_reported_losses(first),
+            expected_after_xml(first),
             second,
             "the XML round trip of {} changed something beyond the reported losses",
             path.display()
@@ -151,9 +180,57 @@ fn xml_round_trip_changes_nothing_beyond_what_is_reported() {
     // 17 of the 52 models carry a layout description or a layout name that
     // differs from the network name; the other 35 round-trip exactly.
     assert_eq!(
-        clean, 35,
-        "expected 35 of the 52 models to round-trip to an exactly equal model"
+        (clean, equal),
+        (35, 35),
+        "the number of models with an empty report, and of those that stay exactly equal"
     );
+}
+
+/// The changes that no model of the repository shows: missing, reordered, unknown and duplicate
+/// layout entries, and duplicate network variables.
+#[test]
+fn xml_round_trip_of_unusual_layouts_changes_only_what_is_documented() {
+    // The id and the name of each variable or layout entry.
+    type Items<'a> = &'a [(u32, &'a str)];
+    let network = |ids: Items| {
+        let variables = ids
+            .iter()
+            .map(|(id, name)| BmaVariable::new_boolean(*id, name, None))
+            .collect();
+        BmaNetwork::new(variables, Vec::new())
+    };
+    let unique = network(&[(1, "a"), (2, "b"), (3, "c")]);
+    let duplicate = network(&[(1, "a"), (2, "b"), (1, "c")]);
+    // The network, the layout entries, and the number of reported issues.
+    let cases: [(&BmaNetwork, Items, usize); 8] = [
+        (&unique, &[], 0),
+        (&unique, &[(2, "b")], 0),
+        (&unique, &[(3, "c"), (1, "a"), (2, "b")], 0),
+        (&unique, &[(1, "a"), (7, "x"), (7, "x")], 2),
+        (&unique, &[(3, "x"), (1, "a"), (3, "c"), (3, "y")], 3),
+        (&duplicate, &[], 1),
+        (&duplicate, &[(2, "b"), (1, "c")], 2),
+        (&duplicate, &[(1, "a"), (1, "c")], 2),
+    ];
+    for (network, entries, issues) in cases {
+        let mut layout = BmaLayout::default();
+        for (index, (id, name)) in entries.iter().enumerate() {
+            let mut entry = BmaLayoutVariable::new(*id, name, None);
+            // A different position in every entry shows which one was kept.
+            let x = u32::try_from(index).unwrap() + 1;
+            entry.set_position((BmaDecimal::from(x), BmaDecimal::from(0)));
+            layout.variables_mut().push(entry);
+        }
+        let model = BmaModel::new(network.clone(), layout, BTreeMap::default());
+        assert_eq!(
+            model.xml_expressiveness_issues().len(),
+            issues,
+            "{entries:?}"
+        );
+        let xml = model.to_xml_string().unwrap();
+        let back = BmaModel::from_xml_string(&xml).unwrap();
+        assert_eq!(back, expected_after_xml(model), "{entries:?}");
+    }
 }
 
 #[test]
@@ -223,7 +300,7 @@ fn unexpressible_parts_are_reported_and_are_the_only_ones_lost() {
     );
     assert!(!back.metadata().contains_key("x-custom"));
     // And nothing else changed.
-    assert_eq!(without_reported_losses(model), back);
+    assert_eq!(expected_after_xml(model), back);
 }
 
 /// XML can hold the zoom level without the pan and the other way around.

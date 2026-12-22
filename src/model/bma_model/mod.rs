@@ -133,9 +133,17 @@ impl BmaModel {
     ///
     /// The parts of the model that the XML format cannot express are not written. See
     /// [`BmaModel::xml_expressiveness_issues`] for their list.
+    ///
+    /// XML forbids most control characters, even when they are escaped. The result is an error
+    /// when a text of the model (such as a name) contains one.
     pub fn to_xml_string(&self) -> Result<String, BmaFormatError> {
-        serde_xml_rs::to_string(&XmlBmaModel::from(self.clone()))
-            .map_err(|error| BmaFormatError::from_xml_error(&error))
+        let xml = serde_xml_rs::to_string(&XmlBmaModel::from(self.clone()))
+            .map_err(|error| BmaFormatError::from_xml_error(&error))?;
+        // The library writes such a character unchanged, and the result cannot be read.
+        match xml.chars().find(|c| !is_xml_character(*c)) {
+            Some(forbidden) => Err(BmaFormatError::from_forbidden_xml_character(forbidden)),
+            None => Ok(xml),
+        }
     }
 
     /// Create a new BMA model with a given network, layout, and metadata.
@@ -175,6 +183,11 @@ impl BmaModel {
     pub fn get_max_var_level(&self) -> u32 {
         self.max_variable_level()
     }
+}
+
+/// True for the characters that an XML 1.0 document may contain.
+fn is_xml_character(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\r' | ' '..='\u{FFFD}' | '\u{10000}'..)
 }
 
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]

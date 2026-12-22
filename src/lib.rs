@@ -17,7 +17,8 @@
 //! network part is always equal. [`BmaModel::xml_expressiveness_issues`] reports the parts of a
 //! model that the XML format cannot express (for example a description of a layout variable, a
 //! layout name that differs from the network name, or metadata keys XML does not know). When the
-//! result is empty, no data is lost.
+//! result is empty, no data is lost, apart from some white space at the ends of a text. Writing
+//! a text with a character that XML forbids (most control characters) is an error.
 //!
 //! The JSON format has no place for the metadata of a model, or for the zoom level and the pan
 //! of its layout. A model that was read from JSON has none of these, so reading, writing and

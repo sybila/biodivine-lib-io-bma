@@ -1,4 +1,5 @@
 use crate::BmaModel;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Display, Formatter};
 
@@ -16,6 +17,14 @@ use std::fmt::{Display, Formatter};
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 #[non_exhaustive]
 pub enum XmlExpressivenessIssue {
+    /// The network holds more than one variable with the same id, which a file that fails the
+    /// validation can contain. The XML format has no separate layout entries, so the first layout
+    /// entry of this id is written into each of these variables, and the layout that is read back
+    /// repeats it.
+    NetworkVariableDuplicate {
+        /// The id that the variable shares with an earlier one.
+        variable_id: u32,
+    },
     /// The layout entry of a variable carries a description; the XML `<Variable>`
     /// element has no description, so the text is dropped.
     LayoutVariableDescription {
@@ -58,6 +67,11 @@ pub enum XmlExpressivenessIssue {
 impl Display for XmlExpressivenessIssue {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
+            XmlExpressivenessIssue::NetworkVariableDuplicate { variable_id } => write!(
+                f,
+                "the network holds several variables with the id {variable_id}; the XML format \
+                 repeats the layout entry of this id for each of them"
+            ),
             XmlExpressivenessIssue::LayoutVariableDescription {
                 variable_id,
                 description,
@@ -99,23 +113,35 @@ impl BmaModel {
     /// The parts of this model that `to_xml_string` followed by `from_xml_string`
     /// cannot preserve, each with its value.
     ///
-    /// The order is deterministic: the issues of the layout variables come first,
-    /// in the order of [`crate::BmaLayout::variables`], and the metadata keys
-    /// last, in sorted order.
+    /// The order is deterministic: the issues of the network variables come first, in the
+    /// order of [`crate::BmaNetwork::variables`], then the issues of the layout variables, in
+    /// the order of [`crate::BmaLayout::variables`], and the metadata keys last, in sorted order.
     ///
-    /// Two changes lose no data and are not reported: a variable without a layout entry gets
-    /// a default one, and the layout entries take the order of the network variables. When the
-    /// result is empty, the round trip changes nothing else.
+    /// Three changes are not reported:
+    ///  - A variable without a layout entry gets a default one.
+    ///  - The layout entries take the order of the network variables.
+    ///  - XML does not preserve all white space in a text. Leading and trailing white space can
+    ///    be removed, and a tab or a line break can become a different white space character.
+    ///
+    /// When the result is empty, the round trip changes nothing else. A text with a character
+    /// that XML forbids is not an issue of this list: [`BmaModel::to_xml_string`] returns an
+    /// error for it.
     #[must_use]
     pub fn xml_expressiveness_issues(&self) -> Vec<XmlExpressivenessIssue> {
-        let names: BTreeMap<u32, &str> = self
-            .network()
-            .variables()
-            .iter()
-            .map(|variable| (variable.id(), variable.name()))
-            .collect();
-        let mut seen = BTreeSet::new();
         let mut issues = Vec::new();
+        let mut names: BTreeMap<u32, &str> = BTreeMap::new();
+        for variable in self.network().variables() {
+            let variable_id = variable.id();
+            match names.entry(variable_id) {
+                Entry::Vacant(entry) => {
+                    entry.insert(variable.name());
+                }
+                Entry::Occupied(_) => {
+                    issues.push(XmlExpressivenessIssue::NetworkVariableDuplicate { variable_id });
+                }
+            }
+        }
+        let mut seen = BTreeSet::new();
         for layout_variable in self.layout().variables() {
             let variable_id = layout_variable.id();
             let Some(network_name) = names.get(&variable_id) else {
@@ -155,7 +181,9 @@ impl BmaModel {
 #[cfg(test)]
 mod tests {
     use crate::model::tests::{simple_layout, simple_network};
-    use crate::{BmaLayout, BmaLayoutVariable, BmaModel, XmlExpressivenessIssue};
+    use crate::{
+        BmaLayout, BmaLayoutVariable, BmaModel, BmaNetwork, BmaVariable, XmlExpressivenessIssue,
+    };
     use std::collections::BTreeMap;
 
     #[test]
@@ -237,6 +265,36 @@ mod tests {
         expected.layout_mut().variables_mut().reverse();
         let xml = model.to_xml_string().unwrap();
         assert_eq!(BmaModel::from_xml_string(&xml).unwrap(), expected);
+    }
+
+    #[test]
+    fn duplicate_network_variables_are_reported() {
+        let network = BmaNetwork::new(
+            vec![
+                BmaVariable::new_boolean(1, "a", None),
+                BmaVariable::new_boolean(1, "b", None),
+            ],
+            Vec::new(),
+        );
+        // The entry has the name of one of the two variables, whichever the report looks at.
+        for name in ["a", "b"] {
+            let mut layout = BmaLayout::default();
+            layout
+                .variables_mut()
+                .push(BmaLayoutVariable::new(1, name, None));
+            let model = BmaModel::new(network.clone(), layout, BTreeMap::default());
+            let issues = model.xml_expressiveness_issues();
+            assert_eq!(
+                issues[0],
+                XmlExpressivenessIssue::NetworkVariableDuplicate { variable_id: 1 }
+            );
+            assert!(issues[0].to_string().contains("the id 1"));
+
+            let xml = model.to_xml_string().unwrap();
+            let back = BmaModel::from_xml_string(&xml).unwrap();
+            assert_eq!(back.network(), model.network());
+            assert_eq!(back.layout().variables().len(), 2);
+        }
     }
 
     #[test]

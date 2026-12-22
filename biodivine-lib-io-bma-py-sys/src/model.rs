@@ -485,7 +485,8 @@ impl PyBmaModel {
     /// Write the model as XML text.
     ///
     /// Raises:
-    ///     BmaFormatError: if the model cannot be written; the exception carries `kind`.
+    ///     BmaFormatError: if the model cannot be written, for example because a name contains a
+    ///         control character that XML forbids; the exception carries `kind`.
     fn to_xml_string(&self, py: Python<'_>) -> Result<String> {
         let model = self.inner.clone();
         py.detach(move || model.to_xml_string())
@@ -496,7 +497,8 @@ impl PyBmaModel {
     /// `kind` (a stable kebab-case code), `message` (the library's own description), and the
     /// data of the issue (`variable_id`, `description`, `kept_name`, `dropped_name` or `key`,
     /// each present when the kind holds it). An empty list means that the XML round trip loses no
-    /// data; it still adds a default layout entry to every variable that has none.
+    /// data; it still adds a default layout entry to every variable that has none, orders the
+    /// entries by the variables of the network, and can change white space in a text.
     fn xml_expressiveness_issues<'py>(
         &self,
         py: Python<'py>,
@@ -507,6 +509,10 @@ impl PyBmaModel {
         for issue in self.inner.xml_expressiveness_issues() {
             let entry = PyDict::new(py);
             match &issue {
+                XmlExpressivenessIssue::NetworkVariableDuplicate { variable_id } => {
+                    entry.set_item("kind", "network-variable-duplicate")?;
+                    entry.set_item("variable_id", *variable_id)?;
+                }
                 XmlExpressivenessIssue::LayoutVariableDescription {
                     variable_id,
                     description,

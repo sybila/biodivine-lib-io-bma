@@ -19,6 +19,8 @@ Fixes:
   before.
 - The XML round trip keeps everything that XML can express, and
   `BmaModel::xml_expressiveness_issues` reports the rest.
+- Writing a model as XML is an error when a text contains a character that XML forbids. The
+  written file could not be read back before.
 - An XML model that has only the zoom level or only the pan no longer gets a zero for the other
   one.
 - The order of the metadata, of the regulators and of the validation errors no longer changes

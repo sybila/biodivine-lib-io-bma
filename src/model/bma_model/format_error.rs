@@ -43,11 +43,21 @@ impl BmaFormatError {
             message: error.to_string(),
         }
     }
+
+    pub(crate) fn from_forbidden_xml_character(character: char) -> Self {
+        BmaFormatError::Xml {
+            message: format!(
+                "the model contains the character U+{:04X}, which XML forbids",
+                u32::from(character)
+            ),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{BmaFormatError, BmaModel};
+    use crate::{BmaFormatError, BmaLayout, BmaModel, BmaNetwork};
+    use std::collections::BTreeMap;
 
     #[test]
     fn json_error_holds_the_position() {
@@ -67,5 +77,22 @@ mod tests {
         };
         assert_ne!(message, "");
         assert!(error.to_string().contains(message.as_str()));
+    }
+
+    #[test]
+    fn forbidden_xml_characters_are_an_error() {
+        let model = |name: &str| {
+            let mut network = BmaNetwork::default();
+            network.set_name(name);
+            BmaModel::new(network, BmaLayout::default(), BTreeMap::default())
+        };
+        for (name, code) in [("a\u{1}", "U+0001"), ("\u{FFFE}", "U+FFFE")] {
+            let error = model(name).to_xml_string().unwrap_err();
+            assert!(error.to_string().contains(code), "{error}");
+        }
+        for name in ["<&>\"'", "\u{7F}\u{FFFD}", "\u{10000}\u{10FFFF}"] {
+            let xml = model(name).to_xml_string().unwrap();
+            assert_eq!(BmaModel::from_xml_string(&xml).unwrap(), model(name));
+        }
     }
 }
