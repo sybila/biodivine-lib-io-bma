@@ -454,7 +454,9 @@ fn validate_dynamic_variable_update(
 
     // 2. All declared regulations have valid monotonicity and essentiality.
 
-    let function_table = context.build_function_table(variable.id());
+    // A cancelled computation would be reported as a problem of the model, so the validation
+    // does not react to cancellation triggers.
+    let function_table = cancel_this::never(|| context.build_function_table(variable.id()));
     match function_table {
         Err(error) => errors.push(CannotBuildFunctionTable {
             id: variable.id(),

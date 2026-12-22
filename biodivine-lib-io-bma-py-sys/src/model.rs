@@ -424,8 +424,8 @@ impl PyBmaNetwork {
     /// Raises:
     ///     EvaluationError: if the evaluation fails; the exception carries `kind`.
     fn evaluate(&self, py: Python<'_>, var_id: u32, valuation: BTreeMap<u32, u32>) -> Result<u32> {
-        let network = self.inner.clone();
-        py.detach(move || network.evaluate(var_id, &valuation))
+        self.inner
+            .evaluate(var_id, &valuation)
             .map_err(|error| evaluation_error_to_pyerr(py, &error))
     }
 
@@ -433,21 +433,21 @@ impl PyBmaNetwork {
     /// regulators, as a list of pairs: a dictionary of the regulator levels, and the output. A
     /// variable without a formula uses the default update function.
     ///
-    /// The size of the table grows exponentially with the number of regulators.
+    /// The size of the table grows exponentially with the number of regulators. Other threads
+    /// can run during the computation, and Ctrl+C interrupts it.
     ///
     /// Raises:
     ///     EvaluationError: if the evaluation fails; the exception carries `kind`.
+    ///     KeyboardInterrupt: if a signal handler raised an exception of any type.
     fn build_function_table(&self, py: Python<'_>, var_id: u32) -> Result<FunctionTable> {
-        let network = self.inner.clone();
-        py.detach(move || network.build_function_table(var_id))
+        py.detach(|| cancel_this::on_python(|| self.inner.build_function_table(var_id)))
             .map_err(|error| evaluation_error_to_pyerr(py, &error))
     }
 
     /// Check the network, and return every problem that was found, in the same form as
     /// `BmaModel.validate`.
     fn validate<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
-        let network = self.inner.clone();
-        let problems = py.detach(move || network.validate());
+        let problems = py.detach(|| self.inner.validate());
         problems_to_dicts(py, problems)
     }
 
@@ -491,7 +491,7 @@ impl From<BmaNetwork> for PyBmaNetwork {
 ///
 /// The mirror of `biodivine_lib_io_bma::BmaModel`. `from_json_string` and `from_xml_string`
 /// read; `to_json_string`, `to_json_string_pretty` and `to_xml_string` write; the metadata is a
-/// deterministic ordered mapping. The GIL is released around every read and write.
+/// deterministic ordered mapping.
 #[pyclass(module = "biodivine_sys.io_bma", from_py_object, name = "BmaModel")]
 #[derive(Debug, Clone)]
 pub struct PyBmaModel {
@@ -523,10 +523,9 @@ impl PyBmaModel {
     /// Raises:
     ///     BmaFormatError: if the text is not a BMA document; the exception carries `kind`.
     #[staticmethod]
-    fn from_json_string(py: Python<'_>, json: String) -> Result<Self> {
-        let model = py
-            .detach(move || BmaModel::from_json_string(&json))
-            .map_err(|error| format_error_to_pyerr(py, &error))?;
+    fn from_json_string(py: Python<'_>, json: &str) -> Result<Self> {
+        let model =
+            BmaModel::from_json_string(json).map_err(|error| format_error_to_pyerr(py, &error))?;
         Ok(PyBmaModel { inner: model })
     }
 
@@ -535,10 +534,9 @@ impl PyBmaModel {
     /// Raises:
     ///     BmaFormatError: if the text is not a BMA document; the exception carries `kind`.
     #[staticmethod]
-    fn from_xml_string(py: Python<'_>, xml: String) -> Result<Self> {
-        let model = py
-            .detach(move || BmaModel::from_xml_string(&xml))
-            .map_err(|error| format_error_to_pyerr(py, &error))?;
+    fn from_xml_string(py: Python<'_>, xml: &str) -> Result<Self> {
+        let model =
+            BmaModel::from_xml_string(xml).map_err(|error| format_error_to_pyerr(py, &error))?;
         Ok(PyBmaModel { inner: model })
     }
 
@@ -547,8 +545,8 @@ impl PyBmaModel {
     /// Raises:
     ///     BmaFormatError: if the model cannot be written; the exception carries `kind`.
     fn to_json_string(&self, py: Python<'_>) -> Result<String> {
-        let model = self.inner.clone();
-        py.detach(move || model.to_json_string())
+        self.inner
+            .to_json_string()
             .map_err(|error| format_error_to_pyerr(py, &error))
     }
 
@@ -557,8 +555,8 @@ impl PyBmaModel {
     /// Raises:
     ///     BmaFormatError: if the model cannot be written; the exception carries `kind`.
     fn to_json_string_pretty(&self, py: Python<'_>) -> Result<String> {
-        let model = self.inner.clone();
-        py.detach(move || model.to_json_string_pretty())
+        self.inner
+            .to_json_string_pretty()
             .map_err(|error| format_error_to_pyerr(py, &error))
     }
 
@@ -568,8 +566,8 @@ impl PyBmaModel {
     ///     BmaFormatError: if the model cannot be written, for example because a name contains a
     ///         control character that XML forbids; the exception carries `kind`.
     fn to_xml_string(&self, py: Python<'_>) -> Result<String> {
-        let model = self.inner.clone();
-        py.detach(move || model.to_xml_string())
+        self.inner
+            .to_xml_string()
             .map_err(|error| format_error_to_pyerr(py, &error))
     }
 
@@ -700,8 +698,7 @@ impl PyBmaModel {
         for (key, value) in valuation.iter() {
             table.insert(key.extract::<u32>()?, value.extract::<u32>()?);
         }
-        let network = self.inner.network().clone();
-        let result = py.detach(move || network.evaluate(var_id, &table));
+        let result = self.inner.network().evaluate(var_id, &table);
         result.map_err(|error| evaluation_error_to_pyerr(py, &error))
     }
 
@@ -712,8 +709,7 @@ impl PyBmaModel {
     /// problem), a `severity` (`"error"` or `"warning"`), a `message`, and the identifier of the
     /// affected object as `variable_id`, `relationship_id` or `container_id`.
     fn validate<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
-        let model = self.inner.clone();
-        let problems = py.detach(move || model.validate());
+        let problems = py.detach(|| self.inner.validate());
         problems_to_dicts(py, problems)
     }
 

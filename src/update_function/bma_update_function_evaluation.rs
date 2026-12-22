@@ -4,6 +4,7 @@ use crate::update_function::{
     UnaryFn,
 };
 use crate::{BmaNetwork, BmaVariable};
+use cancel_this::is_cancelled;
 use rust_decimal::Decimal;
 use rust_decimal::RoundingStrategy::MidpointAwayFromZero;
 use std::cmp::{max, min};
@@ -96,6 +97,9 @@ pub enum EvaluationError {
         #[source]
         source: Box<EvaluationError>,
     },
+    /// The operation was cancelled by a trigger of the [`cancel_this`] crate.
+    #[error(transparent)]
+    Cancelled(#[from] cancel_this::Cancelled),
 }
 
 impl BmaNetwork {
@@ -164,6 +168,9 @@ impl BmaNetwork {
     /// For constant variables, the function table always contains exactly one row, and the
     /// output for that row is either the sole value in the variable's domain, or `0`.
     ///
+    /// The size of the table grows exponentially with the number of regulators. The computation
+    /// can be interrupted with the triggers of the [`cancel_this`] crate, for example with a
+    /// timeout; the result is then [`EvaluationError::Cancelled`].
     pub fn build_function_table(&self, var_id: u32) -> Result<FunctionTable, EvaluationError> {
         let target_var = self
             .find_variable(var_id)
@@ -272,6 +279,7 @@ impl BmaVariable {
         let nodes = function.as_data().post_order();
         let mut table = Vec::new();
         for valuation in generate_input_valuations(&regulators) {
+            is_cancelled!()?;
             let mut normalized_valuation = BTreeMap::new();
             for (source_id, level) in &valuation {
                 let source_var = regulators_map
@@ -428,47 +436,35 @@ fn pop_value(values: &mut Vec<Decimal>) -> Decimal {
         .expect("Invariant violation: A node is evaluated after its arguments.")
 }
 
-/// Generate all possible input combinations for the given variables, respecting their
-/// possible levels.
-///
-/// This function can handle multivalued variables (arg `max_levels` specifies maximum
-/// level for each variable).
-///
-/// The valuations are generated starting at 0, and going up to the maximum level, last
-/// variable first. For instance, in binary case, valuations are generated in the order:
-/// 00, 01, 10, 11.
-fn generate_input_valuations(variables: &[&BmaVariable]) -> Vec<BTreeMap<u32, u32>> {
-    fn generate_input_valuations_rec(
-        variables: &[&BmaVariable],
-        current: &mut BTreeMap<u32, u32>,
-        results: &mut Vec<BTreeMap<u32, u32>>,
-    ) {
-        if variables.is_empty() {
-            results.push(current.clone());
-            return;
+/// All combinations of the levels of the given variables, in lexicographic order (the level of
+/// the last variable changes first). The combinations are generated one by one, because their
+/// number grows exponentially with the number of variables.
+fn generate_input_valuations(
+    variables: &[&BmaVariable],
+) -> impl Iterator<Item = BTreeMap<u32, u32>> {
+    // A variable with an invalid (empty) range has no levels, so there are no combinations.
+    let has_levels = variables.iter().all(|v| v.min_level() <= v.max_level());
+    let first = has_levels.then(|| variables.iter().map(|v| (v.id(), v.min_level())).collect());
+    std::iter::successors(first, |current: &BTreeMap<u32, u32>| {
+        let mut next = current.clone();
+        for variable in variables.iter().rev() {
+            let level = current[&variable.id()];
+            if level < variable.max_level() {
+                next.insert(variable.id(), level + 1);
+                return Some(next);
+            }
+            next.insert(variable.id(), variable.min_level());
         }
-
-        let variable = &variables[0];
-
-        for level in variable.min_level()..=variable.max_level() {
-            current.insert(variable.id(), level);
-            generate_input_valuations_rec(&variables[1..], current, results);
-        }
-    }
-
-    let mut results = Vec::new();
-    let mut current_valuation = BTreeMap::new();
-    generate_input_valuations_rec(variables, &mut current_valuation, &mut results);
-
-    results
+        None
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::Decimal;
     use crate::update_function::expression_parser::parse_bma_formula;
     use crate::update_function::tests::{and_model, complex_model};
-    use crate::update_function::{BmaUpdateFunction, FunctionTable};
+    use crate::update_function::{BmaUpdateFunction, EvaluationError, FunctionTable};
+    use crate::{BmaNetwork, BmaRelationship, BmaVariable, Decimal, Validation};
     use std::collections::{BTreeMap, BTreeSet};
 
     /// Utility method for quickly building decimals.
@@ -613,7 +609,7 @@ mod tests {
 
     #[test]
     fn evaluation_errors_of_a_function() {
-        use crate::update_function::{AggregateFn, BmaExpressionNodeData, EvaluationError};
+        use crate::update_function::{AggregateFn, BmaExpressionNodeData};
 
         let evaluate = |text: &str| {
             let function = BmaUpdateFunction::try_from(text).unwrap();
@@ -642,9 +638,6 @@ mod tests {
 
     #[test]
     fn overflow_is_an_error() {
-        use crate::update_function::EvaluationError;
-        use crate::{BmaNetwork, BmaVariable};
-
         // About 7.92e28, just below the largest decimal.
         let large = "(2000000000 * 2000000000 * 1980000000 * 10)";
         for (text, operator) in [
@@ -693,8 +686,8 @@ mod tests {
 
     #[test]
     fn evaluation_errors_of_a_network() {
+        use crate::Formula;
         use crate::update_function::EvaluationError as E;
-        use crate::{BmaNetwork, BmaRelationship, BmaVariable, Formula};
 
         let function = |text: &str| Some(BmaUpdateFunction::try_from(text).unwrap());
         let invalid = BmaUpdateFunction::try_from("1 +").unwrap_err();
@@ -770,5 +763,55 @@ mod tests {
             network.build_function_table(6),
             Err(E::ConstantMismatch { value: 1, level: 2 })
         );
+    }
+
+    /// A network where the variable `0` has `regulators` regulators with four levels each.
+    fn network_with_regulators(regulators: u32) -> BmaNetwork {
+        let mut variables = vec![BmaVariable::new(0, "target", (0, 3), None)];
+        let mut relationships = Vec::new();
+        for id in 1..=regulators {
+            variables.push(BmaVariable::new(id, &format!("v{id}"), (0, 3), None));
+            relationships.push(BmaRelationship::new_activator(id, id, 0));
+        }
+        BmaNetwork::new(variables, relationships)
+    }
+
+    #[test]
+    fn function_tables_can_be_cancelled() {
+        let network = network_with_regulators(3);
+        assert_eq!(network.build_function_table(0).unwrap().len(), 64);
+
+        // This table has 4^20 rows, so the test only ends if the timeout works.
+        let large = network_with_regulators(20);
+        let timeout = std::time::Duration::from_millis(20);
+        let result = cancel_this::on_timeout(timeout, || large.build_function_table(0));
+        assert!(matches!(result, Err(EvaluationError::Cancelled(_))));
+    }
+
+    /// A cancellation is not a problem of the model, so a validation never reports it.
+    #[test]
+    fn validation_ignores_cancellation() {
+        let network = network_with_regulators(2);
+        let trigger = cancel_this::CancelAtomic::new();
+        trigger.cancel();
+        let problems: Result<_, cancel_this::Cancelled> =
+            cancel_this::on_atomic(trigger, || Ok(network.validate()));
+        assert_eq!(problems.unwrap(), network.validate());
+    }
+
+    #[test]
+    fn input_valuations_cover_all_levels_in_order() {
+        let a = BmaVariable::new(1, "a", (0, 1), None);
+        let b = BmaVariable::new(2, "b", (2, 4), None);
+        let levels = |variables: &[&BmaVariable]| -> Vec<Vec<u32>> {
+            let valuations = super::generate_input_valuations(variables);
+            valuations.map(|v| v.into_values().collect()).collect()
+        };
+        let expected = [[0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4]];
+        assert_eq!(levels(&[&a, &b]), expected);
+        // The only combination of no variables is the empty one.
+        assert_eq!(levels(&[]), [Vec::<u32>::new()]);
+        let invalid = BmaVariable::new(3, "c", (1, 0), None);
+        assert_eq!(levels(&[&a, &invalid]), Vec::<Vec<u32>>::new());
     }
 }

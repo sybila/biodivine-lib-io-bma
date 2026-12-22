@@ -181,12 +181,11 @@ impl PyBmaUpdateFunction {
     #[staticmethod]
     fn parse(
         py: Python<'_>,
-        expression: String,
+        expression: &str,
         variable_id_hint: Option<BTreeMap<u32, String>>,
     ) -> Result<Self> {
         let hint: Vec<(u32, String)> = variable_id_hint.unwrap_or_default().into_iter().collect();
-        let result =
-            py.detach(move || BmaUpdateFunction::parse_with_hint(&expression, hint.as_slice()));
+        let result = BmaUpdateFunction::parse_with_hint(expression, &hint);
         match result {
             Ok(function) => Ok(PyBmaUpdateFunction { inner: function }),
             Err(error) => Err(invalid_expression_to_pyerr(py, &error)),
@@ -229,8 +228,7 @@ impl PyBmaUpdateFunction {
     ///     EvaluationError: if the valuation lacks a variable, an arithmetic operation does
     ///         not exist, or the function holds a constant that contradicts its variable.
     fn evaluate(&self, py: Python<'_>, valuation: BTreeMap<u32, Decimal>) -> Result<Decimal> {
-        let function = self.inner.clone();
-        let result = py.detach(move || function.evaluate_raw(&valuation));
+        let result = self.inner.evaluate_raw(&valuation);
         result.map_err(|error| evaluation_error_to_pyerr(py, &error))
     }
 

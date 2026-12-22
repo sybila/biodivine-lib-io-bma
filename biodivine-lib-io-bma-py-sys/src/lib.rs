@@ -20,7 +20,8 @@
 //! Decimal numbers, such as the coordinates of a layout, are `decimal.Decimal` in Python.
 //! Arguments can also be `int` or `float`.
 //!
-//! The GIL is released around every read, write, parse and evaluation.
+//! Building a function table and validation can take long for a variable with many regulators, so
+//! they release the GIL. Ctrl+C interrupts building a function table.
 //!
 //! # Example
 //!

@@ -83,6 +83,10 @@ pub(crate) fn evaluation_error_to_pyerr(
 ) -> PyErr {
     use biodivine_lib_io_bma::update_function::EvaluationError as RustEvaluationError;
 
+    if let RustEvaluationError::Cancelled(cancelled) = error {
+        return cancelled.clone().into();
+    }
+
     let (kind, var_id, function, expression, value, level) = match error {
         RustEvaluationError::MissingInput { var_id } => {
             ("missing-input", Some(*var_id), None, None, None, None)

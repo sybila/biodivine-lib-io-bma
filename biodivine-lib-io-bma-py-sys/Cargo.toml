@@ -24,6 +24,8 @@ path = "src/lib.rs"
 biodivine-lib-io-bma = { path = ".." }
 # `rust_decimal` converts the decimal numbers of the library to `decimal.Decimal` in Python.
 pyo3 = { version = "0.29", features = ["macros", "rust_decimal"] }
+# `pyo3` lets Python signals (Ctrl+C) cancel a long operation of the library.
+cancel-this = { version = "0.6", default-features = false, features = ["pyo3"] }
 
 [dev-dependencies]
 # `auto-initialize` is what lets `cargo test` start an interpreter in-process. The
