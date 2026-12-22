@@ -1,6 +1,6 @@
 use crate::BmaDecimal;
+use crate::Severity;
 use crate::utils::is_unique_id;
-use crate::validation::validation_result;
 use crate::{BmaModel, ContextualValidation};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_with::skip_serializing_none;
@@ -224,10 +224,37 @@ pub enum BmaLayoutVariableError {
     },
 }
 
+impl BmaLayoutVariableError {
+    /// A stable identifier of the kind of this problem, such as `layout-variable-id-not-unique`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            BmaLayoutVariableError::IdNotUnique { .. } => "layout-variable-id-not-unique",
+            BmaLayoutVariableError::VariableNotFound { .. } => "layout-variable-not-in-network",
+            BmaLayoutVariableError::ContainerNotFound { .. } => "layout-variable-container-unknown",
+            BmaLayoutVariableError::UnknownVariableType { .. } => "layout-variable-type-unknown",
+            BmaLayoutVariableError::InvalidVariableType { .. } => "layout-variable-type-mismatch",
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        match self {
+            BmaLayoutVariableError::UnknownVariableType { .. }
+            | BmaLayoutVariableError::InvalidVariableType { .. } => Severity::Warning,
+            BmaLayoutVariableError::IdNotUnique { .. }
+            | BmaLayoutVariableError::VariableNotFound { .. }
+            | BmaLayoutVariableError::ContainerNotFound { .. } => Severity::Error,
+        }
+    }
+}
+
 impl ContextualValidation<BmaModel> for BmaLayoutVariable {
     type Error = BmaLayoutVariableError;
 
-    fn validate(&self, context: &BmaModel) -> Result<(), Vec<Self::Error>> {
+    fn validate(&self, context: &BmaModel) -> Vec<Self::Error> {
         let mut errors = Vec::new();
         if let Some(bma_var) = context.network().find_variable(self.id) {
             // Ensure that constant variables have the correct type.
@@ -285,7 +312,7 @@ impl ContextualValidation<BmaModel> for BmaLayoutVariable {
                 value: value.clone(),
             });
         }
-        validation_result(errors)
+        errors
     }
 }
 
@@ -308,21 +335,21 @@ mod tests {
     fn default_variable_is_valid() {
         let l_var = BmaLayoutVariable::default();
         let model = make_model_for_variable(&l_var);
-        assert!(l_var.validate(&model).is_ok());
+        assert_eq!(l_var.validate(&model), vec![]);
     }
 
     #[test]
     fn blank_name() {
         let l_var = BmaLayoutVariable::default();
         let model = make_model_for_variable(&l_var);
-        assert!(l_var.validate(&model).is_ok());
+        assert_eq!(l_var.validate(&model), vec![]);
     }
 
     #[test]
     fn blank_description() {
         let l_var = BmaLayoutVariable::default();
         let model = make_model_for_variable(&l_var);
-        assert!(l_var.validate(&model).is_ok());
+        assert_eq!(l_var.validate(&model), vec![]);
     }
 
     #[test]
@@ -344,7 +371,7 @@ mod tests {
         let l_var = BmaLayoutVariable::new(5, "", None);
         let mut model = make_model_for_variable(&l_var);
         model.network_mut().variables_mut().clear();
-        let issues = l_var.validate(&model).unwrap_err();
+        let issues = l_var.validate(&model);
         assert_eq!(
             issues,
             vec![BmaLayoutVariableError::VariableNotFound { id: 5 }]
@@ -355,7 +382,7 @@ mod tests {
     fn unknown_container() {
         let l_var = BmaLayoutVariable::new(0, "", Some(5));
         let model = make_model_for_variable(&l_var);
-        let issues = l_var.validate(&model).unwrap_err();
+        let issues = l_var.validate(&model);
         assert_eq!(
             issues,
             vec![BmaLayoutVariableError::ContainerNotFound {
@@ -370,7 +397,7 @@ mod tests {
         let l_var = BmaLayoutVariable::new(5, "", None);
         let mut model = make_model_for_variable(&l_var);
         model.layout_mut().variables_mut().push(l_var.clone());
-        let issues = l_var.validate(&model).unwrap_err();
+        let issues = l_var.validate(&model);
         assert_eq!(issues, vec![BmaLayoutVariableError::IdNotUnique { id: 5 }]);
     }
 
@@ -382,7 +409,7 @@ mod tests {
         model.network_mut().variables_mut()[0]
             .set_range((0, 4))
             .unwrap();
-        let issues = l_var.validate(&model).unwrap_err();
+        let issues = l_var.validate(&model);
         assert_eq!(
             issues,
             vec![BmaLayoutVariableError::InvalidVariableType {
@@ -401,7 +428,7 @@ mod tests {
         model.network_mut().variables_mut()[0]
             .set_range((4, 4))
             .unwrap();
-        let issues = l_var.validate(&model).unwrap_err();
+        let issues = l_var.validate(&model);
         assert_eq!(
             issues,
             vec![BmaLayoutVariableError::InvalidVariableType {

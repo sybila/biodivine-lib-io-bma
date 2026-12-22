@@ -1,6 +1,6 @@
 use crate::BmaDecimal;
+use crate::Severity;
 use crate::utils::is_unique_id;
-use crate::validation::validation_result;
 use crate::{BmaLayout, ContextualValidation};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -97,6 +97,7 @@ impl BmaLayoutContainer {
     }
 }
 
+/// Possible validation errors for [`BmaLayoutContainer`].
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BmaLayoutContainerError {
@@ -104,10 +105,27 @@ pub enum BmaLayoutContainerError {
     IdNotUnique { id: u32 },
 }
 
+impl BmaLayoutContainerError {
+    /// A stable identifier of the kind of this problem, such as `layout-container-id-not-unique`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            BmaLayoutContainerError::IdNotUnique { .. } => "layout-container-id-not-unique",
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        Severity::Error
+    }
+}
+
 impl ContextualValidation<BmaLayout> for BmaLayoutContainer {
     type Error = BmaLayoutContainerError;
 
-    fn validate(&self, context: &BmaLayout) -> Result<(), Vec<Self::Error>> {
+    fn validate(&self, context: &BmaLayout) -> Vec<Self::Error> {
         let mut errors = Vec::new();
         // Ensure that the container id is unique within the enclosing BmaLayout.
         let Ok(is_unique) = is_unique_id(context.containers(), self, BmaLayoutContainer::id) else {
@@ -119,7 +137,7 @@ impl ContextualValidation<BmaLayout> for BmaLayoutContainer {
         if !is_unique {
             errors.push(BmaLayoutContainerError::IdNotUnique { id: self.id });
         }
-        validation_result(errors)
+        errors
     }
 }
 
@@ -141,7 +159,7 @@ mod tests {
     fn default_is_valid() {
         let container = BmaLayoutContainer::default();
         let layout = make_layout_for_container(&container);
-        assert!(container.validate(&layout).is_ok());
+        assert_eq!(container.validate(&layout), vec![]);
     }
 
     #[test]
@@ -151,7 +169,7 @@ mod tests {
             ..Default::default()
         };
         let layout = make_layout_for_container(&container);
-        assert!(container.validate(&layout).is_ok());
+        assert_eq!(container.validate(&layout), vec![]);
     }
 
     #[test]
@@ -159,7 +177,7 @@ mod tests {
         let container = BmaLayoutContainer::default();
         let mut layout = make_layout_for_container(&container);
         layout.containers_mut().push(container.clone());
-        let issues = container.validate(&layout).unwrap_err();
+        let issues = container.validate(&layout);
         assert_eq!(issues, vec![BmaLayoutContainerError::IdNotUnique { id: 0 }]);
     }
 
@@ -172,6 +190,6 @@ mod tests {
         let container = BmaLayoutContainer::default();
         let mut layout = make_layout_for_container(&container);
         layout.containers_mut().clear();
-        container.validate(&layout).unwrap();
+        assert_eq!(container.validate(&layout), vec![]);
     }
 }

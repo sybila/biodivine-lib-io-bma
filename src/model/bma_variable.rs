@@ -1,6 +1,6 @@
+use crate::Severity;
 use crate::update_function::{BmaUpdateFunction, FunctionTable, InvalidBmaExpression};
 use crate::utils::is_unique_id;
-use crate::validation::validation_result;
 use crate::{BmaNetwork, ContextualValidation, RelationshipType};
 use BmaVariableError::{
     CannotBuildFunctionTable, ConstantWithRegulators, ConstantWithUpdateFunction,
@@ -281,6 +281,37 @@ pub enum BmaVariableError {
     },
 }
 
+impl BmaVariableError {
+    /// A stable identifier of the kind of this problem, such as `variable-range-invalid`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            BmaVariableError::IdNotUnique { .. } => "variable-id-not-unique",
+            BmaVariableError::RangeInvalid { .. } => "variable-range-invalid",
+            BmaVariableError::ConstantWithUpdateFunction { .. } => "constant-with-update-function",
+            BmaVariableError::ConstantWithRegulators { .. } => "constant-with-regulators",
+            BmaVariableError::UpdateFunctionExpressionInvalid { .. } => "function-invalid",
+            BmaVariableError::UpdateFunctionRegulatorInvalid { source, .. } => source.code(),
+            BmaVariableError::CannotBuildFunctionTable { .. } => "function-table-unavailable",
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        match self {
+            BmaVariableError::ConstantWithRegulators { .. } => Severity::Warning,
+            BmaVariableError::UpdateFunctionRegulatorInvalid { source, .. } => source.severity(),
+            BmaVariableError::IdNotUnique { .. }
+            | BmaVariableError::RangeInvalid { .. }
+            | BmaVariableError::ConstantWithUpdateFunction { .. }
+            | BmaVariableError::UpdateFunctionExpressionInvalid { .. }
+            | BmaVariableError::CannotBuildFunctionTable { .. } => Severity::Error,
+        }
+    }
+}
+
 /// Possible validation error type for [`BmaVariable`] concerning function regulators.
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -298,10 +329,37 @@ pub enum RegulatorErrorType {
     },
 }
 
+impl RegulatorErrorType {
+    /// A stable identifier of the kind of this problem, such as `regulator-unused`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            RegulatorErrorType::MissingVariable => "function-variable-unknown",
+            RegulatorErrorType::MissingRelationship => "function-variable-not-regulator",
+            RegulatorErrorType::UnusedRelationship => "regulator-unused",
+            RegulatorErrorType::BadMonotonicity { .. } => "regulator-monotonicity-mismatch",
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        match self {
+            RegulatorErrorType::MissingVariable | RegulatorErrorType::MissingRelationship => {
+                Severity::Error
+            }
+            RegulatorErrorType::UnusedRelationship | RegulatorErrorType::BadMonotonicity { .. } => {
+                Severity::Warning
+            }
+        }
+    }
+}
+
 impl ContextualValidation<BmaNetwork> for BmaVariable {
     type Error = BmaVariableError;
 
-    fn validate(&self, context: &BmaNetwork) -> Result<(), Vec<Self::Error>> {
+    fn validate(&self, context: &BmaNetwork) -> Vec<Self::Error> {
         let mut errors = Vec::new();
         // Ensure that the variable range is a valid interval (start <= end).
         // Single-value ranges are allowed.
@@ -338,7 +396,7 @@ impl ContextualValidation<BmaNetwork> for BmaVariable {
         } else {
             validate_dynamic_variable_update(context, self, &regulators, &mut errors);
         }
-        validation_result(errors)
+        errors
     }
 }
 
@@ -634,7 +692,7 @@ mod tests {
     fn default_variable_is_valid() {
         let variable = BmaVariable::default();
         let network = network_for_variable(&variable);
-        assert!(variable.validate(&network).is_ok());
+        assert_eq!(variable.validate(&network), vec![]);
     }
 
     #[test]
@@ -645,7 +703,7 @@ mod tests {
     fn cannot_validate_when_not_in_network() {
         let variable = BmaVariable::default();
         let network = BmaNetwork::default();
-        variable.validate(&network).unwrap();
+        assert_eq!(variable.validate(&network), vec![]);
     }
 
     #[test]
@@ -653,7 +711,7 @@ mod tests {
         let variable = BmaVariable::new_boolean(0, "", None);
         let network = network_for_variable(&variable);
 
-        assert!(variable.validate(&network).is_ok());
+        assert_eq!(variable.validate(&network), vec![]);
     }
 
     /// Empty ranges are allowed (represents a constant variable).
@@ -662,7 +720,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (1, 1), None);
         let network = network_for_variable(&variable);
 
-        assert!(variable.validate(&network).is_ok());
+        assert_eq!(variable.validate(&network), vec![]);
     }
 
     /// Invalid ranges are not allowed.
@@ -671,7 +729,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (3, 1), None);
         let network = network_for_variable(&variable);
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![RangeInvalid {
@@ -689,7 +747,7 @@ mod tests {
         let network =
             BmaNetwork::from_parts(String::new(), vec![v1.clone(), v2.clone()], Vec::new());
 
-        let issues = v1.validate(&network).unwrap_err();
+        let issues = v1.validate(&network);
         assert_eq!(issues, vec![IdNotUnique { id: 0 }]);
     }
 
@@ -698,7 +756,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (3, 3), None);
         let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 2, 0));
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![ConstantWithRegulators {
@@ -715,7 +773,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (3, 3), Some(update));
         let network = network_for_variable(&variable);
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![ConstantWithUpdateFunction {
@@ -732,7 +790,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 2, 0));
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -750,7 +808,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_for_variable(&variable);
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -768,7 +826,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 0, 0));
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -786,7 +844,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_with_relationship(&variable, BmaRelationship::new_activator(0, 0, 0));
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -804,7 +862,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_for_variable(&variable);
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![CannotBuildFunctionTable {
@@ -822,7 +880,7 @@ mod tests {
         let variable = BmaVariable::new(0, "v1", (0, 3), Some(update));
         let network = network_with_relationship(&variable, BmaRelationship::new_inhibitor(0, 0, 0));
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {
@@ -854,7 +912,7 @@ mod tests {
             ],
         );
 
-        let issues = variable.validate(&network).unwrap_err();
+        let issues = variable.validate(&network);
         assert_eq!(
             issues,
             vec![UpdateFunctionRegulatorInvalid {

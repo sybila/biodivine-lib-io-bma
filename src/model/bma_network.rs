@@ -1,7 +1,7 @@
+use crate::Severity;
 use crate::model::bma_relationship::BmaRelationshipError;
 use crate::model::bma_variable::Formula;
 use crate::update_function::{BmaUpdateFunction, create_default_update_fn};
-use crate::validation::{extend_errors, validation_result};
 use crate::{
     BmaRelationship, BmaVariable, BmaVariableError, ContextualValidation, RelationshipType,
     Validation,
@@ -286,21 +286,46 @@ pub enum BmaNetworkError {
     },
 }
 
+impl BmaNetworkError {
+    /// A stable identifier of the kind of this problem, such as `variable-range-invalid`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            BmaNetworkError::Variable(error) => error.code(),
+            BmaNetworkError::Relationship(error) => error.code(),
+            BmaNetworkError::UnknownVariable { .. } => "network-variable-unknown",
+            BmaNetworkError::UnknownRelationship { .. } => "network-relationship-unknown",
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        match self {
+            BmaNetworkError::Variable(error) => error.severity(),
+            BmaNetworkError::Relationship(error) => error.severity(),
+            BmaNetworkError::UnknownVariable { .. }
+            | BmaNetworkError::UnknownRelationship { .. } => Severity::Error,
+        }
+    }
+}
+
 impl Validation for BmaNetwork {
     type Error = BmaNetworkError;
 
-    fn validate(&self) -> Result<(), Vec<Self::Error>> {
+    fn validate(&self) -> Vec<Self::Error> {
         let mut errors = Vec::new();
         // Check all variables.
         for var in &self.variables {
-            extend_errors(&mut errors, var.validate(self));
+            errors.extend(var.validate(self).into_iter().map(Into::into));
         }
 
         // Check all relationships.
         for relationship in &self.relationships {
-            extend_errors(&mut errors, relationship.validate(self));
+            errors.extend(relationship.validate(self).into_iter().map(Into::into));
         }
-        validation_result(errors)
+        errors
     }
 }
 
@@ -313,13 +338,13 @@ mod tests {
     #[test]
     fn default_network_is_valid() {
         let network = BmaNetwork::default();
-        assert!(network.validate().is_ok());
+        assert_eq!(network.validate(), vec![]);
     }
 
     #[test]
     fn simple_network_is_valid() {
         let network = simple_network();
-        assert!(network.validate().is_ok());
+        assert_eq!(network.validate(), vec![]);
     }
 
     /// The regulators iterate in a deterministic (increasing id) order, each once,

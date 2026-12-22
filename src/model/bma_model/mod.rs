@@ -1,10 +1,9 @@
 pub(crate) mod format_error;
 pub(crate) mod xml_report;
 
-use crate::BmaFormatError;
 use crate::serde::json::JsonBmaModel;
 use crate::serde::xml::XmlBmaModel;
-use crate::validation::{extend_errors, validation_result};
+use crate::{BmaFormatError, Severity};
 use crate::{
     BmaLayout, BmaLayoutError, BmaNetwork, BmaNetworkError, ContextualValidation, Validation,
 };
@@ -175,6 +174,33 @@ fn is_xml_character(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\r' | ' '..='\u{FFFD}' | '\u{10000}'..)
 }
 
+/// A problem that the validation of a [`BmaModel`] found.
+///
+/// The variants hold the data of the problem. [`BmaModelError::code`] identifies its kind, and
+/// [`BmaModelError::severity`] says how serious it is:
+///
+/// | Code | Severity | Problem |
+/// | --- | --- | --- |
+/// | `variable-id-not-unique` | error | several variables have the same id |
+/// | `variable-range-invalid` | error | the range of a variable ends before it starts |
+/// | `constant-with-regulators` | warning | a variable with a single level has regulators |
+/// | `constant-with-update-function` | error | a variable with a single level has a function that is not that level or zero |
+/// | `function-invalid` | error | the update function cannot be parsed |
+/// | `function-variable-unknown` | error | the function uses a variable that does not exist |
+/// | `function-variable-not-regulator` | error | the function uses a variable that is not declared as a regulator |
+/// | `function-table-unavailable` | error | the function cannot be evaluated for some levels |
+/// | `regulator-unused` | warning | the function does not depend on a declared regulator |
+/// | `regulator-monotonicity-mismatch` | warning | a regulator has a different effect than its relationships declare |
+/// | `relationship-id-not-unique` | error | several relationships have the same id |
+/// | `relationship-regulator-unknown` | error | the regulator of a relationship does not exist |
+/// | `relationship-target-unknown` | error | the target of a relationship does not exist |
+/// | `relationship-type-unknown` | error | a relationship is neither an activator nor an inhibitor |
+/// | `layout-variable-id-not-unique` | error | several layout entries have the same id |
+/// | `layout-variable-not-in-network` | error | a layout entry describes a variable that does not exist |
+/// | `layout-variable-container-unknown` | error | a layout entry is in a container that does not exist |
+/// | `layout-variable-type-unknown` | warning | a layout entry has a type that BMA does not define |
+/// | `layout-variable-type-mismatch` | warning | only one of the layout type and the range says that a variable is constant |
+/// | `layout-container-id-not-unique` | error | several containers have the same id |
 #[derive(Error, Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BmaModelError {
@@ -184,13 +210,34 @@ pub enum BmaModelError {
     Layout(#[from] BmaLayoutError),
 }
 
+impl BmaModelError {
+    /// A stable identifier of the kind of this problem, such as `variable-range-invalid`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            BmaModelError::Network(error) => error.code(),
+            BmaModelError::Layout(error) => error.code(),
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        match self {
+            BmaModelError::Network(error) => error.severity(),
+            BmaModelError::Layout(error) => error.severity(),
+        }
+    }
+}
+
 impl Validation for BmaModel {
     type Error = BmaModelError;
-    fn validate(&self) -> Result<(), Vec<Self::Error>> {
+    fn validate(&self) -> Vec<Self::Error> {
         let mut errors = Vec::new();
-        extend_errors(&mut errors, self.network.validate());
-        extend_errors(&mut errors, self.layout.validate(self));
-        validation_result(errors)
+        errors.extend(self.network.validate().into_iter().map(Into::into));
+        errors.extend(self.layout.validate(self).into_iter().map(Into::into));
+        errors
     }
 }
 
@@ -216,7 +263,7 @@ mod tests {
     #[test]
     fn default_model_is_valid() {
         let model = BmaModel::default();
-        assert!(model.validate().is_ok());
+        assert_eq!(model.validate(), vec![]);
     }
 
     #[test]
@@ -226,7 +273,7 @@ mod tests {
             layout: simple_layout(),
             metadata: BTreeMap::default(),
         };
-        model.validate().unwrap();
+        assert_eq!(model.validate(), vec![]);
         assert!(!model.is_boolean());
         assert_eq!(model.max_variable_level(), 3);
     }
@@ -296,7 +343,7 @@ mod tests {
             Layout(Container(BmaLayoutContainerError::IdNotUnique { id: 4 })),
         ];
 
-        let issues = model.validate().unwrap_err();
+        let issues = model.validate();
         assert_eq!(issues, expected);
     }
 

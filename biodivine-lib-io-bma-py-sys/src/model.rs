@@ -16,6 +16,7 @@ use crate::errors::{
 };
 use crate::layout::PyBmaLayout;
 use crate::update_function::{PyBmaUpdateFunction, PyFormula};
+use crate::validation::problems_to_dicts;
 
 /// One relationship between two variables of a [`BmaNetwork`].
 ///
@@ -442,11 +443,12 @@ impl PyBmaNetwork {
             .map_err(|error| evaluation_error_to_pyerr(py, &error))
     }
 
-    /// Check the network, and return the message of every problem that was found. The list is
-    /// empty when the network is valid.
-    fn validate(&self, py: Python<'_>) -> Vec<String> {
+    /// Check the network, and return every problem that was found, in the same form as
+    /// `BmaModel.validate`.
+    fn validate<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
         let network = self.inner.clone();
-        py.detach(move || validation_messages(&network))
+        let problems = py.detach(move || network.validate());
+        problems_to_dicts(py, problems)
     }
 
     fn __str__(&self) -> String {
@@ -477,12 +479,6 @@ impl PyBmaNetwork {
             None => Err(edit_error_to_pyerr(BmaNetworkError::UnknownVariable { id })),
         }
     }
-}
-
-/// The messages of all validation errors of a network or a model.
-fn validation_messages(value: &impl Validation) -> Vec<String> {
-    let errors = value.validate().err().unwrap_or_default();
-    errors.iter().map(ToString::to_string).collect()
 }
 
 impl From<BmaNetwork> for PyBmaNetwork {
@@ -709,11 +705,16 @@ impl PyBmaModel {
         result.map_err(|error| evaluation_error_to_pyerr(py, &error))
     }
 
-    /// Check the network and the layout of the model, and return the message of every problem
-    /// that was found. The list is empty when the model is valid.
-    fn validate(&self, py: Python<'_>) -> Vec<String> {
+    /// Check the network and the layout of the model, and return every problem that was found.
+    /// The list is empty when there are none.
+    ///
+    /// Each problem is a dictionary with a `code` (a stable kebab-case name of the kind of the
+    /// problem), a `severity` (`"error"` or `"warning"`), a `message`, and the identifier of the
+    /// affected object as `variable_id`, `relationship_id` or `container_id`.
+    fn validate<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
         let model = self.inner.clone();
-        py.detach(move || validation_messages(&model))
+        let problems = py.detach(move || model.validate());
+        problems_to_dicts(py, problems)
     }
 
     fn __str__(&self) -> String {

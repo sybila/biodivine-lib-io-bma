@@ -13,7 +13,7 @@ Rust library for working with models in the [BMA format](https://biomodelanalyze
 Currently supported features:
  - Input and output from both `.json` and `.xml` BMA files (to the best of our ability, parts of the format seem
    to have changed over the years).
- - Detection of model integrity issues:
+ - Detection of model integrity issues, each with a stable code and a severity (error or warning):
    - Invalid IDs, variable types, variable ranges, function expressions, etc.;
    - Invalid regulations and errors in regulation monotonicity;
    - Errors in function evaluation (division by zero, etc.).

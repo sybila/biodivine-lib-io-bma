@@ -154,8 +154,25 @@ except io.EvaluationError as error:
     assert (error.kind, error.var_id) == ("unknown-variable", 7)
 
 network = io.BmaNetwork(variables, relationships + relationships[:1])
-assert len(network.validate()) > 0
-assert io.BmaModel(network, io.BmaLayout(), None).validate() != []
+problems = network.validate()
+assert [(p["code"], p["severity"], p["relationship_id"]) for p in problems] == [
+    ("relationship-id-not-unique", "error", 1)] * 2, problems
+assert all("unique" in p["message"] for p in problems)
+assert io.BmaModel(network, io.BmaLayout(), None).validate() == problems
+
+# A relationship that the function does not use is only a warning.
+constant = io.BmaVariable.new_boolean(1, "a", io.BmaUpdateFunction.mk_constant(1))
+unused = io.BmaNetwork([constant, variables[1]], relationships[:1]).validate()
+assert [(p["code"], p["severity"], p["variable_id"]) for p in unused] == [
+    ("regulator-unused", "warning", 1)], unused
+
+containers = [io.BmaLayoutContainer(4, "c"), io.BmaLayoutContainer(4, "d")]
+entries = [io.BmaLayoutVariable(9, "x", None)]
+layout = io.BmaLayout.from_parts(entries, containers, "", None, None)
+problems = io.BmaModel(io.BmaNetwork([], []), layout, None).validate()
+assert [p["code"] for p in problems] == ["layout-variable-not-in-network"] + [
+    "layout-container-id-not-unique"] * 2, problems
+assert problems[0]["variable_id"] == 9 and problems[1]["container_id"] == 4
 "#);
 }
 

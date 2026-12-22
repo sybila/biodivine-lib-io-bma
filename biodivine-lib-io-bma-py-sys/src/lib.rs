@@ -54,6 +54,7 @@ mod decimal;
 mod layout;
 mod model;
 mod update_function;
+mod validation;
 
 pub use decimal::PyBmaDecimal;
 pub use layout::{PyBmaLayout, PyBmaLayoutContainer, PyBmaLayoutVariable};

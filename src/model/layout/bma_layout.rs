@@ -1,5 +1,5 @@
 use crate::BmaDecimal;
-use crate::validation::{extend_errors, validation_result};
+use crate::Severity;
 use crate::{
     BmaLayoutContainer, BmaLayoutContainerError, BmaLayoutVariable, BmaLayoutVariableError,
     BmaModel, ContextualValidation,
@@ -231,19 +231,45 @@ pub enum BmaLayoutError {
     },
 }
 
+impl BmaLayoutError {
+    /// A stable identifier of the kind of this problem, such as `layout-variable-id-not-unique`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            BmaLayoutError::Variable(error) => error.code(),
+            BmaLayoutError::Container(error) => error.code(),
+            BmaLayoutError::UnknownVariable { .. } => "layout-variable-unknown",
+            BmaLayoutError::UnknownContainer { .. } => "layout-container-unknown",
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        match self {
+            BmaLayoutError::Variable(error) => error.severity(),
+            BmaLayoutError::Container(error) => error.severity(),
+            BmaLayoutError::UnknownVariable { .. } | BmaLayoutError::UnknownContainer { .. } => {
+                Severity::Error
+            }
+        }
+    }
+}
+
 impl ContextualValidation<BmaModel> for BmaLayout {
     type Error = BmaLayoutError;
 
-    fn validate(&self, context: &BmaModel) -> Result<(), Vec<Self::Error>> {
+    fn validate(&self, context: &BmaModel) -> Vec<Self::Error> {
         let mut errors = Vec::new();
         for var in &self.variables {
-            extend_errors(&mut errors, var.validate(context));
+            errors.extend(var.validate(context).into_iter().map(Into::into));
         }
 
         for container in &self.containers {
-            extend_errors(&mut errors, container.validate(self));
+            errors.extend(container.validate(self).into_iter().map(Into::into));
         }
-        validation_result(errors)
+        errors
     }
 }
 
@@ -257,7 +283,7 @@ mod tests {
     fn default_layout_is_valid() {
         let layout = BmaLayout::default();
         let model = BmaModel::new(BmaNetwork::default(), layout.clone(), BTreeMap::default());
-        assert!(layout.validate(&model).is_ok());
+        assert_eq!(layout.validate(&model), vec![]);
     }
 
     #[test]
@@ -265,13 +291,13 @@ mod tests {
         let network = simple_network();
         let layout = simple_layout();
         let model = BmaModel::new(network, layout.clone(), BTreeMap::default());
-        assert!(layout.validate(&model).is_ok());
+        assert_eq!(layout.validate(&model), vec![]);
     }
 
     #[test]
     fn description_empty() {
         let layout = BmaLayout::default();
         let model = BmaModel::new(simple_network(), layout.clone(), BTreeMap::default());
-        assert!(layout.validate(&model).is_ok());
+        assert_eq!(layout.validate(&model), vec![]);
     }
 }

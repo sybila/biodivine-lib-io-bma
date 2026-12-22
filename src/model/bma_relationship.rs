@@ -1,5 +1,5 @@
+use crate::Severity;
 use crate::utils::is_unique_id;
-use crate::validation::validation_result;
 use crate::{BmaNetwork, BmaVariable, ContextualValidation};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use thiserror::Error;
@@ -133,7 +133,7 @@ impl BmaRelationship {
 impl ContextualValidation<BmaNetwork> for BmaRelationship {
     type Error = BmaRelationshipError;
 
-    fn validate(&self, context: &BmaNetwork) -> Result<(), Vec<Self::Error>> {
+    fn validate(&self, context: &BmaNetwork) -> Vec<Self::Error> {
         let mut errors = Vec::new();
         // Ensure that regulator and target exist in the enclosing BmaNetwork.
 
@@ -171,7 +171,7 @@ impl ContextualValidation<BmaNetwork> for BmaRelationship {
                 value: value.clone(),
             });
         }
-        validation_result(errors)
+        errors
     }
 }
 
@@ -187,6 +187,28 @@ pub enum BmaRelationshipError {
     TargetVariableNotFound { id: u32, to_variable: u32 },
     #[error("(Relationship: `{id}`) Unknown relationship type `{value}`")]
     UnknownRelationshipType { id: u32, value: String },
+}
+
+impl BmaRelationshipError {
+    /// A stable identifier of the kind of this problem, such as `relationship-target-unknown`. Programs can match on it
+    /// instead of the message.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            BmaRelationshipError::IdNotUnique { .. } => "relationship-id-not-unique",
+            BmaRelationshipError::RegulatorVariableNotFound { .. } => {
+                "relationship-regulator-unknown"
+            }
+            BmaRelationshipError::TargetVariableNotFound { .. } => "relationship-target-unknown",
+            BmaRelationshipError::UnknownRelationshipType { .. } => "relationship-type-unknown",
+        }
+    }
+
+    /// How serious this problem is.
+    #[must_use]
+    pub fn severity(&self) -> Severity {
+        Severity::Error
+    }
 }
 
 /// The type of [`BmaRelationship`] between two variables in a [`BmaNetwork`].
@@ -272,7 +294,7 @@ mod tests {
     fn cannot_validate_when_not_in_network() {
         let relationship = BmaRelationship::default();
         let network = BmaNetwork::default();
-        relationship.validate(&network).unwrap();
+        assert_eq!(relationship.validate(&network), vec![]);
     }
 
     #[test]
@@ -280,7 +302,7 @@ mod tests {
         let v = BmaVariable::default();
         let r = BmaRelationship::default();
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
-        assert!(r.validate(&network).is_ok());
+        assert_eq!(r.validate(&network), vec![]);
     }
 
     #[test]
@@ -289,7 +311,7 @@ mod tests {
         let r = BmaRelationship::new_activator(0, 1, 0);
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
 
-        let issues = r.validate(&network).unwrap_err();
+        let issues = r.validate(&network);
         assert_eq!(
             issues,
             vec![BmaRelationshipError::RegulatorVariableNotFound {
@@ -305,7 +327,7 @@ mod tests {
         let r = BmaRelationship::new_activator(0, 0, 1);
         let network = BmaNetwork::new(vec![v], vec![r.clone()]);
 
-        let issues = r.validate(&network).unwrap_err();
+        let issues = r.validate(&network);
         assert_eq!(
             issues,
             vec![BmaRelationshipError::TargetVariableNotFound {
@@ -321,7 +343,7 @@ mod tests {
         let r = BmaRelationship::default();
         let network = BmaNetwork::new(vec![v], vec![r.clone(), r.clone()]);
 
-        let issues = r.validate(&network).unwrap_err();
+        let issues = r.validate(&network);
         assert_eq!(issues, vec![BmaRelationshipError::IdNotUnique { id: 0 }]);
     }
 }

@@ -29,7 +29,7 @@
 //! }"#;
 //!
 //! let mut model = BmaModel::from_json_string(json)?;
-//! assert!(model.validate().is_ok());
+//! assert!(model.validate().is_empty());
 //!
 //! model.network_mut().populate_missing_functions();
 //!
@@ -59,7 +59,8 @@
 //!    that cannot be parsed does not prevent reading the model; it is kept as
 //!    [`Formula::Invalid`].
 //!  - **Validation:** Reading a file does not check that the model makes sense. The
-//!    [`Validation`] trait does, and it reports all problems as a list of [`BmaModelError`].
+//!    [`Validation`] trait does, and it returns all problems as a list of [`BmaModelError`]. Each
+//!    of them has a stable [`code`](BmaModelError::code) and a [`Severity`].
 //!
 //! Conversions to other model formats are the responsibility of
 //! [`biodivine-lib-io-logical`](https://github.com/sybila/biodivine-lib-io-logical).
@@ -93,6 +94,6 @@ pub use crate::model::layout::bma_layout_variable::{
 };
 
 mod validation;
-pub use validation::{ContextualValidation, Validation};
+pub use validation::{ContextualValidation, Severity, Validation};
 
 pub(crate) mod utils;
