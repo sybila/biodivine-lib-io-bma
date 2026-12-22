@@ -13,12 +13,16 @@
 //! `from_xml_string ∘ to_xml_string` fabricates a default layout entry (position (0, 0), angle
 //! 0, type `Default`, no container) for a variable that had no layout entry in the model that
 //! was written. Reading a JSON model and writing it as XML, then reading the XML back, gives a
-//! model whose layout holds an entry per variable; the network part is always equal. The JSON
-//! round trip is exact. [`BmaModel::xml_expressiveness_issues`] reports the parts of a model the
-//! XML format cannot express (a layout description, a layout name that differs from the
-//! network name, metadata keys XML does not know). An empty result means nothing else is
-//! lost — the one loss the list does not cover is the layout entries the round trip
-//! fabricates for variables that had none.
+//! model whose layout holds an entry per variable, in the order of the network variables; the
+//! network part is always equal. [`BmaModel::xml_expressiveness_issues`] reports the parts of a
+//! model that the XML format cannot express (for example a description of a layout variable, a
+//! layout name that differs from the network name, or metadata keys XML does not know). When the
+//! result is empty, no data is lost.
+//!
+//! The JSON format has no place for the metadata of a model, or for the zoom level and the pan
+//! of its layout. A model that was read from JSON has none of these, so reading, writing and
+//! reading a JSON file again gives an equal model. A model that was read from XML or built in
+//! code loses them when it is written as JSON.
 #![warn(clippy::pedantic)]
 // On top of the pedantic configuration, we do turn off these checks.
 #![allow(clippy::missing_errors_doc)]

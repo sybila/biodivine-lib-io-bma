@@ -1,6 +1,22 @@
+use num_traits::FromPrimitive;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Deserializer, Serializer};
 use std::str::FromStr;
+
+/// Reads a decimal number, in plain or scientific notation.
+fn parse_decimal<E: serde::de::Error>(text: &str) -> Result<Decimal, E> {
+    Decimal::from_str(text)
+        .or_else(|_| Decimal::from_scientific(text))
+        .ok()
+        // The decimal library refuses some numbers with many digits or a large negative
+        // exponent. These are rounded instead.
+        .or_else(|| text.parse::<f64>().ok().and_then(Decimal::from_f64))
+        .ok_or_else(|| {
+            E::custom(format!(
+                "`{text}` is not a decimal number, or it is out of the supported range"
+            ))
+        })
+}
 
 /// A `Decimal` that serializes to a JSON number as the exact decimal text of its
 /// value, and deserializes from a JSON number (or a quoted number) as that exact
@@ -15,9 +31,8 @@ use std::str::FromStr;
 ///
 /// With `serde_json`'s `arbitrary_precision` feature the number text is kept as
 /// written, so a coordinate read from a file is stored exactly and written back
-/// exactly. A number that `Decimal` cannot hold exactly (more than 28 significant
-/// digits, or an exponent beyond its range) falls back to the old lossy `f64`
-/// conversion, so such a file still reads.
+/// exactly. A number with more digits than `Decimal` can hold (about 28) is rounded.
+/// Text that is not a number, and a number beyond the range of `Decimal`, is an error.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct JsonDecimal(pub(crate) Decimal);
 
@@ -43,16 +58,14 @@ impl<'de> Deserialize<'de> for JsonDecimal {
                 )));
             }
         };
-        let decimal = Decimal::from_str(text).unwrap_or_else(|_| {
-            crate::utils::decimal_or_default(text.parse::<f64>().unwrap_or_default())
-        });
-        Ok(JsonDecimal(decimal))
+        parse_decimal(text).map(JsonDecimal)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::JsonDecimal;
+    use crate::{BmaFormatError, BmaModel};
     use rust_decimal::Decimal;
     use std::str::FromStr;
 
@@ -76,18 +89,63 @@ mod tests {
     }
 
     #[test]
-    fn json_decimal_falls_back_for_overlong_numbers() {
-        // More than 28 significant digits: `Decimal` cannot hold it exactly, so the
-        // value falls back to the lossy `f64` conversion instead of failing.
-        let long: JsonDecimal = serde_json::from_str("1.00000000000000000000000000001").unwrap();
-        assert_ne!(long.0, Decimal::default());
+    fn overlong_numbers_are_rounded() {
+        // More significant digits than `Decimal` can hold.
+        let long: JsonDecimal =
+            serde_json::from_str("1.50000000000000000000000000000000001").unwrap();
+        assert_eq!(long.0, Decimal::from_str("1.5").unwrap());
+        let tiny: JsonDecimal = serde_json::from_str("1e-40").unwrap();
+        assert_eq!(tiny.0, Decimal::ZERO);
+    }
+
+    #[test]
+    fn exponents_keep_all_digits() {
+        // An `f64` cannot hold this many digits.
+        let value: JsonDecimal = serde_json::from_str("1.2345678901234567890123e2").unwrap();
+        assert_eq!(
+            value.0,
+            Decimal::from_str("123.45678901234567890123").unwrap()
+        );
+    }
+
+    #[test]
+    fn invalid_numbers_are_errors() {
+        for json in ["\"abc\"", "\"\"", "\"NaN\"", "1e300", "true", "null"] {
+            let result = serde_json::from_str::<JsonDecimal>(json);
+            assert!(result.is_err(), "`{json}` was read as {result:?}");
+        }
+    }
+
+    #[test]
+    fn invalid_coordinates_are_format_errors() {
+        let json = |x: &str| {
+            format!(
+                r#"{{"Model":{{"Name":"","Variables":[],"Relationships":[]}},
+                "Layout":{{"Variables":[{{"Id":1,"Name":"a","PositionX":{x},"PositionY":0}}]}}}}"#
+            )
+        };
+        assert!(BmaModel::from_json_string(&json("1.5")).is_ok());
+        let error = BmaModel::from_json_string(&json("\"abc\"")).unwrap_err();
+        assert!(matches!(error, BmaFormatError::Json { .. }));
+        assert!(error.to_string().contains("abc"), "{error}");
+
+        let xml = |x: &str| {
+            format!(
+                r#"<Model Name=""><Variables><Variable Id="1" Name="a"><RangeFrom>0</RangeFrom>
+                <RangeTo>1</RangeTo><PositionX>{x}</PositionX></Variable></Variables></Model>"#
+            )
+        };
+        assert!(BmaModel::from_xml_string(&xml(" 1.5 ")).is_ok());
+        for invalid in ["abc", "1e300"] {
+            let error = BmaModel::from_xml_string(&xml(invalid)).unwrap_err();
+            assert!(matches!(error, BmaFormatError::Xml { .. }));
+            assert!(error.to_string().contains(invalid), "{error}");
+        }
     }
 }
 
 /// A `Decimal` for the XML side: XML values are strings, so this serializes to the
-/// exact decimal text and deserializes from it, without the `f64` detour that made
-/// the JSON coordinates unstable and would make the XML coordinates
-/// unstable in the same way.
+/// exact decimal text and deserializes from it under the same rules as [`JsonDecimal`].
 #[derive(Clone, Debug, Default)]
 pub(crate) struct XmlDecimal(pub(crate) Decimal);
 
@@ -100,10 +158,6 @@ impl serde::Serialize for XmlDecimal {
 impl<'de> Deserialize<'de> for XmlDecimal {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
-        let text = text.trim();
-        let decimal = std::str::FromStr::from_str(text).unwrap_or_else(|_| {
-            crate::utils::decimal_or_default(text.parse::<f64>().unwrap_or_default())
-        });
-        Ok(XmlDecimal(decimal))
+        parse_decimal(text.trim()).map(XmlDecimal)
     }
 }

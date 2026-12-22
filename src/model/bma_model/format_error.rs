@@ -65,7 +65,7 @@ mod tests {
         let BmaFormatError::Xml { message } = &error else {
             panic!("expected an XML error, got {error:?}");
         };
-        assert!(!message.is_empty());
+        assert_ne!(message, "");
         assert!(error.to_string().contains(message.as_str()));
     }
 }

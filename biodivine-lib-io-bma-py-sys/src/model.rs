@@ -266,7 +266,8 @@ impl From<BmaVariable> for PyBmaVariable {
 /// The mirror of `biodivine_lib_io_bma::BmaNetwork`. The iteration order is the order the
 /// model holds (and the file declares); nothing iterates a hash container. The editing methods
 /// change the network the wrapper holds; a network obtained from a getter is a copy, so an
-/// edit reaches the model only through [`PyBmaModel`] editing.
+/// edit reaches the model only through [`PyBmaModel`] editing. A network compares by value and
+/// can be edited, so it is not hashable.
 #[pyclass(module = "biodivine_sys.io_bma", from_py_object, name = "BmaNetwork")]
 #[derive(Debug, Clone)]
 pub struct PyBmaNetwork {
@@ -398,13 +399,6 @@ impl PyBmaNetwork {
             .extract::<PyBmaNetwork>()
             .is_ok_and(|other| self.inner == other.inner)
     }
-
-    fn __hash__(&self) -> u64 {
-        use std::hash::{DefaultHasher, Hash, Hasher};
-        let mut hasher = DefaultHasher::new();
-        self.inner.hash(&mut hasher);
-        hasher.finish()
-    }
 }
 
 impl From<BmaNetwork> for PyBmaNetwork {
@@ -501,8 +495,8 @@ impl PyBmaModel {
     /// The parts of the model the XML format cannot express, as a list of dictionaries:
     /// `kind` (a stable kebab-case code), `message` (the library's own description), and the
     /// data of the issue (`variable_id`, `description`, `kept_name`, `dropped_name` or `key`,
-    /// each present when the kind holds it). An empty list means the XML round trip gives back
-    /// an equal model.
+    /// each present when the kind holds it). An empty list means that the XML round trip loses no
+    /// data; it still adds a default layout entry to every variable that has none.
     fn xml_expressiveness_issues<'py>(
         &self,
         py: Python<'py>,
@@ -530,6 +524,14 @@ impl PyBmaModel {
                     entry.set_item("variable_id", *variable_id)?;
                     entry.set_item("kept_name", kept_name)?;
                     entry.set_item("dropped_name", dropped_name)?;
+                }
+                XmlExpressivenessIssue::LayoutVariableNotInNetwork { variable_id } => {
+                    entry.set_item("kind", "layout-variable-not-in-network")?;
+                    entry.set_item("variable_id", *variable_id)?;
+                }
+                XmlExpressivenessIssue::LayoutVariableDuplicate { variable_id } => {
+                    entry.set_item("kind", "layout-variable-duplicate")?;
+                    entry.set_item("variable_id", *variable_id)?;
                 }
                 XmlExpressivenessIssue::MetadataKey { key } => {
                     entry.set_item("kind", "metadata-key")?;

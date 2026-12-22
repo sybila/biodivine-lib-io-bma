@@ -45,7 +45,8 @@ impl BmaDecimal {
         NumCast::from(self.0).unwrap_or(f64::NAN)
     }
 
-    /// The decimal from an `f64`, when it is a finite number.
+    /// The decimal from an `f64`, or `None` when the value is not finite or its magnitude is
+    /// too large for a decimal (above roughly `7.9e28`).
     #[must_use]
     pub fn from_f64(value: f64) -> Option<Self> {
         Decimal::from_f64_retain(value).map(BmaDecimal)
@@ -89,5 +90,30 @@ impl From<usize> for BmaDecimal {
 impl Display for BmaDecimal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::BmaDecimal;
+
+    #[test]
+    fn conversions_from_numbers_agree_with_text() {
+        let expected = BmaDecimal::from_str("7").unwrap();
+        assert_eq!(BmaDecimal::from(7i32), expected);
+        assert_eq!(BmaDecimal::from(7u32), expected);
+        assert_eq!(BmaDecimal::from(7i64), expected);
+        assert_eq!(BmaDecimal::from(7usize), expected);
+        assert_eq!(BmaDecimal::from_f64(7.0), Some(expected));
+        assert_eq!(expected.to_string(), "7");
+        assert_eq!(BmaDecimal::from_str("seven"), None);
+    }
+
+    #[test]
+    fn values_out_of_range_are_refused() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e300, -8e28] {
+            assert_eq!(BmaDecimal::from_f64(value), None, "{value}");
+        }
+        assert!(BmaDecimal::from_f64(7.9e28).is_some());
     }
 }

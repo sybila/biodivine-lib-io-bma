@@ -482,14 +482,14 @@ mod tests {
     use std::cmp::max;
     use std::collections::BTreeMap;
 
-    /// Defect B2: variable names containing characters that cannot appear in an `.aeon`
+    /// Variable names containing characters that cannot appear in an `.aeon`
     /// identifier (for example `IL-2`, `a b`, `x+y`, `p53.act`) were written into the
     /// generated `.aeon` text unchanged, so the text could not be read back — worse,
     /// `IL-2` inside an expression parses as the subtraction `IL - 2`. The conversion
     /// now sanitizes every name into the `[a-zA-Z0-9_]` identifier vocabulary of the
     /// `.aeon` format, keeping the variable id and the level in the generated name.
     #[test]
-    fn b2_aeon_export_produces_valid_names_that_read_back() {
+    fn aeon_export_produces_valid_names_that_read_back() {
         use crate::{BmaLayout, BmaNetwork, BmaVariable};
 
         // The first four are the name shapes reported for this defect; the rest are
@@ -888,7 +888,7 @@ mod tests {
     fn test_traps_leukaemia() {
         // The names are the ones recovered from the generated `.aeon` variable names,
         // so characters outside the `.aeon` identifier vocabulary appear as `_`
-        // (the B2 sanitization); the original names are "Correct Differentiation",
+        // (the name sanitization); the original names are "Correct Differentiation",
         // "FLI-1", "Growth Arrest" and "Self Renewal Capacity".
         let names = vec![
             "Abi1_and_2",

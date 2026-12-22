@@ -5,6 +5,9 @@ pub(crate) mod xml;
 pub(crate) mod quote_num;
 
 #[cfg(test)]
+mod round_trip_tests;
+
+#[cfg(test)]
 mod tests {
     use crate::{BmaModel, Validation};
     use std::collections::HashMap;

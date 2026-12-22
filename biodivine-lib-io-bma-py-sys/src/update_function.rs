@@ -188,7 +188,8 @@ impl PyBmaUpdateFunction {
     /// Parse an update function from its text.
     ///
     /// `variable_id_hint` maps variable ids to their names, because a formula may reference a
-    /// variable by either; `None` (or an empty mapping) allows only id references.
+    /// variable by either; `None` (or an empty mapping) allows only id references. A name
+    /// shared by several variables cannot be used.
     ///
     /// Raises:
     ///     InvalidExpressionError: if the text is not a formula the grammar reads.
@@ -196,7 +197,7 @@ impl PyBmaUpdateFunction {
     fn parse(
         py: Python<'_>,
         expression: String,
-        variable_id_hint: Option<std::collections::HashMap<u32, String>>,
+        variable_id_hint: Option<BTreeMap<u32, String>>,
     ) -> Result<Self> {
         let hint: Vec<(u32, String)> = variable_id_hint.unwrap_or_default().into_iter().collect();
         let result =

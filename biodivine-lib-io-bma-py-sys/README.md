@@ -15,7 +15,7 @@ graph (`cargo tree -p biodivine-lib-io-bma-py-sys`).
 | --- | --- |
 | `BmaModel` | `BmaModel` — JSON and XML reading and writing, evaluation, the XML expressiveness report |
 | `BmaNetwork`, `BmaVariable`, `BmaRelationship` | the network and its parts, with the editing methods |
-| `BmaLayout`, `BmaLayoutVariable`, `BmaLayoutContainer` | the layout, read through the model |
+| `BmaLayout`, `BmaLayoutVariable`, `BmaLayoutContainer` | the layout; the constructors accept every property |
 | `BmaUpdateFunction`, `Formula`, `InvalidBmaExpression` | the update functions: parsing, printing, evaluation |
 | `BmaDecimal` | the exact decimal number at the library's API boundary |
 | the error types | the exception hierarchy `BmaError` ← `BmaFormatError` (carries `kind`), `EvaluationError` (carries `kind` and the data of the failure), `InvalidExpressionError` (carries `expression`, `position`, `message`), `BmaEditError` |

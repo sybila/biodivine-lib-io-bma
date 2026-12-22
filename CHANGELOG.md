@@ -10,10 +10,16 @@ Fixes:
 - Converting a `BooleanNetwork` that contains `^`, `<=>` or `=>` no longer panics.
 - The variable names of an exported `.aeon` model are always valid, so the model can be read
   back. Names such as `IL-2` or `p53.act` were written unchanged before.
-- Deeply nested update functions are an error instead of a stack overflow.
-- The JSON round trip is exact, including the layout coordinates.
+- Too deeply nested update functions are an error instead of a stack overflow, and long or deep
+  functions can be evaluated, printed and compared without one.
+- Reading, writing and reading a JSON model again gives an equal model, including the layout
+  coordinates.
+- A layout coordinate that is not a number, or is out of range, is an error. It was read as zero
+  before.
 - The XML round trip keeps everything that XML can express, and
   `BmaModel::xml_expressiveness_issues` reports the rest.
+- An XML model that has only the zoom level or only the pan no longer gets a zero for the other
+  one.
 - The order of the metadata, of the regulators and of the validation errors no longer changes
   between runs.
 

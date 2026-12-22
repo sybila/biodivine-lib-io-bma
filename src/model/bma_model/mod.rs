@@ -100,6 +100,9 @@ impl BmaModel {
     }
 
     /// Convert the `BmaModel` into a BMA compatible JSON string.
+    ///
+    /// The JSON format has no place for the metadata of the model, or for the zoom level and the
+    /// pan of its layout, so these are not written.
     pub fn to_json_string(&self) -> Result<String, BmaFormatError> {
         serde_json::to_string(&JsonBmaModel::from(self.clone()))
             .map_err(|error| BmaFormatError::from_json_error(&error))
@@ -127,6 +130,9 @@ impl BmaModel {
     }
 
     /// Convert the `BmaModel` into a BMA compatible XML string.
+    ///
+    /// The parts of the model that the XML format cannot express are not written. See
+    /// [`BmaModel::xml_expressiveness_issues`] for their list.
     pub fn to_xml_string(&self) -> Result<String, BmaFormatError> {
         serde_xml_rs::to_string(&XmlBmaModel::from(self.clone()))
             .map_err(|error| BmaFormatError::from_xml_error(&error))
@@ -324,12 +330,12 @@ mod tests {
         assert_eq!(regulators, HashSet::from_iter(vec![1, 3]));
     }
 
-    /// Defect B6: the model metadata used to be a `HashMap`, so its iteration order —
+    /// The model metadata used to be a `HashMap`, so its iteration order —
     /// and the order in which the derived `Serialize` wrote the keys — was
     /// nondeterministic. The metadata is now a `BTreeMap`: iteration is sorted and
     /// serialization is deterministic, independent of how the entries were inserted.
     #[test]
-    fn b6_metadata_iteration_and_serialization_are_deterministic() {
+    fn metadata_iteration_and_serialization_are_deterministic() {
         let mut metadata = BTreeMap::new();
         // Insert in a non-sorted order; the map must sort regardless.
         for (key, value) in [

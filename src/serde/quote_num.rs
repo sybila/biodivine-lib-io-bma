@@ -40,10 +40,7 @@ impl<'de> Deserialize<'de> for QuoteNum {
     where
         D: Deserializer<'de>,
     {
-        let value = serde_json::Value::deserialize(deserializer).map_err(|e| {
-            println!("{e}");
-            e
-        })?;
+        let value = serde_json::Value::deserialize(deserializer)?;
 
         match value {
             Value::String(value) => {
@@ -93,5 +90,13 @@ mod tests {
         let x = Test { item: QuoteNum(2) };
         let x_json = serde_json::to_string(&x).unwrap();
         assert_eq!(x_json, r#"{"item":2}"#);
+    }
+
+    #[test]
+    fn invalid_numbers_are_errors() {
+        for json in ["-1", "1.5", "4294967296", "\"a\"", "\"\"", "true", "null"] {
+            let result = serde_json::from_str::<QuoteNum>(json);
+            assert!(result.is_err(), "`{json}` was read as {result:?}");
+        }
     }
 }

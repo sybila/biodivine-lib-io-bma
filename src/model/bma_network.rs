@@ -78,8 +78,9 @@ impl BmaNetwork {
     /// # Errors
     ///
     /// Returns [`BmaNetworkError::Variable`] wrapping
-    /// [`BmaVariableError::IdNotUnique`] when the network already holds a variable with the
-    /// same id: a network with two variables of one id is not a model the format reads back.
+    ///  - [`BmaVariableError::IdNotUnique`] when the network already holds a variable with the
+    ///    same id;
+    ///  - [`BmaVariableError::RangeInvalid`] when the start of the range is above its end.
     pub fn add_variable(&mut self, variable: BmaVariable) -> Result<(), BmaNetworkError> {
         if self
             .variables
@@ -88,6 +89,12 @@ impl BmaNetwork {
         {
             return Err(BmaNetworkError::Variable(BmaVariableError::IdNotUnique {
                 id: variable.id(),
+            }));
+        }
+        if variable.min_level() > variable.max_level() {
+            return Err(BmaNetworkError::Variable(BmaVariableError::RangeInvalid {
+                id: variable.id(),
+                range: (variable.min_level(), variable.max_level()),
             }));
         }
         self.variables.push(variable);
@@ -327,7 +334,7 @@ mod tests {
         assert!(network.validate().is_ok());
     }
 
-    /// AR-25: the regulators iterate in a deterministic (increasing id) order, each once,
+    /// The regulators iterate in a deterministic (increasing id) order, each once,
     /// filtered by type.
     #[test]
     fn regulators_are_deterministic_and_sorted() {

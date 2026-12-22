@@ -10,7 +10,7 @@ use crate::errors::Result;
 ///
 /// The mirror of `biodivine_lib_io_bma::BmaDecimal`. Build one with the constructor (from a
 /// `float`), `from_str` or `from_f64`; read one with `to_f64` or its string form. Decimals
-/// travel exactly: the constructor and `from_str` never go through `f64`.
+/// built with `from_str` hold exactly the number in the text.
 #[pyclass(
     module = "biodivine_sys.io_bma",
     frozen,
@@ -24,17 +24,18 @@ pub struct PyBmaDecimal {
 
 #[pymethods]
 impl PyBmaDecimal {
-    /// The decimal closest to the `float` `value`, when it is a finite number.
+    /// The decimal closest to the `float` `value`.
     ///
     /// Raises:
-    ///     ValueError: if `value` is not a finite number.
+    ///     ValueError: if `value` is not finite, or its magnitude is too large for a decimal
+    ///         (above roughly `7.9e28`).
     #[new]
     fn new(value: f64) -> Result<Self> {
         BmaDecimal::from_f64(value)
             .map(|inner| PyBmaDecimal { inner })
             .ok_or_else(|| {
                 pyo3::exceptions::PyValueError::new_err(format!(
-                    "{value} is not a finite decimal number"
+                    "{value} is not finite, or it is too large for a decimal"
                 ))
             })
     }
@@ -54,10 +55,11 @@ impl PyBmaDecimal {
             })
     }
 
-    /// The decimal closest to the `float` `value`, when it is a finite number.
+    /// The decimal closest to the `float` `value`.
     ///
     /// Returns:
-    ///     BmaDecimal or None: `None` when `value` is not a finite number.
+    ///     BmaDecimal or None: `None` when `value` is not finite, or its magnitude is too large
+    ///     for a decimal (above roughly `7.9e28`).
     #[staticmethod]
     fn from_f64(value: f64) -> Option<Self> {
         BmaDecimal::from_f64(value).map(|inner| PyBmaDecimal { inner })

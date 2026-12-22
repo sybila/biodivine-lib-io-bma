@@ -70,18 +70,17 @@ impl From<BmaModel> for XmlBmaModel {
         // without a layout entry keeps the default layout values (the
         // export used to drop every layout entry — type, position, container, cell —
         // because it converted the network variables alone).
+        let layout_variables = model.layout().variables_by_id();
         let variables = model
             .network()
             .variables()
             .iter()
-            .map(
-                |variable| match model.layout().find_variable(variable.id()) {
-                    Some(layout_variable) => {
-                        XmlVariable::from((variable.clone(), layout_variable.clone()))
-                    }
-                    None => XmlVariable::from(variable.clone()),
-                },
-            )
+            .map(|variable| match layout_variables.get(&variable.id()) {
+                Some(layout_variable) => {
+                    XmlVariable::from((variable.clone(), (*layout_variable).clone()))
+                }
+                None => XmlVariable::from(variable.clone()),
+            })
             .collect();
         XmlBmaModel {
             variables: XmlVariables {

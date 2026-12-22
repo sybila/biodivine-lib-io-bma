@@ -1,10 +1,10 @@
 //! The layout classes: [`PyBmaLayout`], [`PyBmaLayoutVariable`] and [`PyBmaLayoutContainer`].
 //!
-//! The wrappers are read-only mirrors of the library's layout types plus their constructors;
-//! the editing accessors of the library are reachable from Rust, and the layout of a model is
-//! always fully available through its JSON and XML text.
+//! The wrappers are immutable mirrors of the library's layout types. Their constructors accept
+//! every property of the type, so to change a layout, build the changed objects and pass the new
+//! layout to `BmaModel.set_layout`.
 
-use biodivine_lib_io_bma::{BmaLayout, BmaLayoutContainer, BmaLayoutVariable};
+use biodivine_lib_io_bma::{BmaLayout, BmaLayoutContainer, BmaLayoutVariable, VariableType};
 use pyo3::prelude::*;
 use pyo3::types::PyAny;
 
@@ -165,11 +165,35 @@ pub struct PyBmaLayoutVariable {
 impl PyBmaLayoutVariable {
     /// A new layout entry for the variable `id` with the name, in the container `container_id`
     /// when one is given.
+    ///
+    /// The remaining properties are optional keyword arguments. By default, the type is
+    /// `"Default"`, the description is empty, the position is `(0, 0)`, the angle is `0`, and
+    /// the variable sits in no grid cell.
     #[new]
-    fn new(id: u32, name: &str, container_id: Option<u32>) -> Self {
-        PyBmaLayoutVariable {
-            inner: BmaLayoutVariable::new(id, name, container_id),
+    #[pyo3(signature = (id, name, container_id=None, *, variable_type="Default", description="",
+                        position=None, angle=None, cell=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        id: u32,
+        name: &str,
+        container_id: Option<u32>,
+        variable_type: &str,
+        description: &str,
+        position: Option<(PyBmaDecimal, PyBmaDecimal)>,
+        angle: Option<PyBmaDecimal>,
+        cell: Option<(u32, u32)>,
+    ) -> Self {
+        let mut inner = BmaLayoutVariable::new(id, name, container_id);
+        inner.set_variable_type(VariableType::from(variable_type));
+        inner.set_description(description);
+        if let Some((x, y)) = position {
+            inner.set_position((x.into_inner(), y.into_inner()));
         }
+        if let Some(angle) = angle {
+            inner.set_angle(angle.into_inner());
+        }
+        inner.set_cell(cell);
+        PyBmaLayoutVariable { inner }
     }
 
     /// The identifier of the variable the entry describes.
@@ -265,11 +289,18 @@ pub struct PyBmaLayoutContainer {
 #[pymethods]
 impl PyBmaLayoutContainer {
     /// A new container with the identifier `id` and the name.
+    ///
+    /// The size and the position are optional keyword arguments. By default, the size is `1` and
+    /// the position is `(0, 0)`.
     #[new]
-    fn new(id: u32, name: &str) -> Self {
-        PyBmaLayoutContainer {
-            inner: BmaLayoutContainer::new(id, name),
+    #[pyo3(signature = (id, name, *, size=1, position=None))]
+    fn new(id: u32, name: &str, size: u32, position: Option<(PyBmaDecimal, PyBmaDecimal)>) -> Self {
+        let mut inner = BmaLayoutContainer::new(id, name);
+        inner.set_size(size);
+        if let Some((x, y)) = position {
+            inner.set_position((x.into_inner(), y.into_inner()));
         }
+        PyBmaLayoutContainer { inner }
     }
 
     /// The identifier of the container.

@@ -1,15 +1,16 @@
 use crate::BmaModel;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Display, Formatter};
 
 /// A part of a [`BmaModel`] that the BMA XML representation cannot preserve.
 ///
-/// `to_xml_string` followed by `from_xml_string` loses exactly the parts listed
-/// here — nothing else. An empty list means the round trip gives back an equal
-/// model. The list is what [`BmaModel::xml_expressiveness_issues`] computes.
+/// The list of these parts is what [`BmaModel::xml_expressiveness_issues`] computes.
 ///
 /// The XML format keeps one `Name` per variable and has no description for a
 /// variable, while the model keeps a name on both the network variable and its
-/// layout entry, plus a description on the layout entry; metadata is only
+/// layout entry, plus a description on the layout entry. The XML format also stores
+/// the layout inside the network variables, so it holds exactly one layout entry
+/// for each of them. Metadata is only
 /// represented under the three keys `biocheck_version`, `created_date` and
 /// `modified_date`.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -33,6 +34,18 @@ pub enum XmlExpressivenessIssue {
         kept_name: String,
         /// The layout name that the XML representation drops.
         dropped_name: String,
+    },
+    /// The layout entry describes a variable that the network does not hold, so there is no
+    /// `<Variable>` element to store the entry in and the whole entry is dropped.
+    LayoutVariableNotInNetwork {
+        /// The id that the layout entry refers to.
+        variable_id: u32,
+    },
+    /// The layout holds more than one entry with the same id. The XML format keeps the first
+    /// one, and this entry is dropped.
+    LayoutVariableDuplicate {
+        /// The id that the layout entry shares with an earlier one.
+        variable_id: u32,
     },
     /// A metadata key other than `biocheck_version`, `created_date` or
     /// `modified_date`; the XML format has no place for it, so it is dropped.
@@ -62,6 +75,16 @@ impl Display for XmlExpressivenessIssue {
                 "variable {variable_id} has the layout name {dropped_name:?} and the network \
                  name {kept_name:?}; the XML format keeps only the network name"
             ),
+            XmlExpressivenessIssue::LayoutVariableNotInNetwork { variable_id } => write!(
+                f,
+                "the layout entry of variable {variable_id} is dropped, because the network \
+                 holds no such variable"
+            ),
+            XmlExpressivenessIssue::LayoutVariableDuplicate { variable_id } => write!(
+                f,
+                "the layout holds several entries of variable {variable_id}; the XML format \
+                 keeps only the first one"
+            ),
             XmlExpressivenessIssue::MetadataKey { key } => {
                 write!(
                     f,
@@ -78,29 +101,41 @@ impl BmaModel {
     ///
     /// The order is deterministic: the issues of the layout variables come first,
     /// in the order of [`crate::BmaLayout::variables`], and the metadata keys
-    /// last, in sorted order. An empty result means nothing else is lost; the
-    /// layout entries the round trip fabricates for variables that had none are
-    /// the one loss this list does not cover (see the crate documentation).
+    /// last, in sorted order.
+    ///
+    /// Two changes lose no data and are not reported: a variable without a layout entry gets
+    /// a default one, and the layout entries take the order of the network variables. When the
+    /// result is empty, the round trip changes nothing else.
     #[must_use]
     pub fn xml_expressiveness_issues(&self) -> Vec<XmlExpressivenessIssue> {
+        let names: BTreeMap<u32, &str> = self
+            .network()
+            .variables()
+            .iter()
+            .map(|variable| (variable.id(), variable.name()))
+            .collect();
+        let mut seen = BTreeSet::new();
         let mut issues = Vec::new();
         for layout_variable in self.layout().variables() {
+            let variable_id = layout_variable.id();
+            let Some(network_name) = names.get(&variable_id) else {
+                issues.push(XmlExpressivenessIssue::LayoutVariableNotInNetwork { variable_id });
+                continue;
+            };
+            if !seen.insert(variable_id) {
+                issues.push(XmlExpressivenessIssue::LayoutVariableDuplicate { variable_id });
+                continue;
+            }
             if !layout_variable.description().is_empty() {
                 issues.push(XmlExpressivenessIssue::LayoutVariableDescription {
-                    variable_id: layout_variable.id(),
+                    variable_id,
                     description: layout_variable.description().to_owned(),
                 });
             }
-            if let Some(network_variable) = self
-                .network()
-                .variables()
-                .iter()
-                .find(|v| v.id() == layout_variable.id())
-                && network_variable.name() != layout_variable.name()
-            {
+            if *network_name != layout_variable.name() {
                 issues.push(XmlExpressivenessIssue::LayoutVariableNameDiffers {
-                    variable_id: layout_variable.id(),
-                    kept_name: network_variable.name().to_owned(),
+                    variable_id,
+                    kept_name: (*network_name).to_owned(),
                     dropped_name: layout_variable.name().to_owned(),
                 });
             }
@@ -120,11 +155,11 @@ impl BmaModel {
 #[cfg(test)]
 mod tests {
     use crate::model::tests::{simple_layout, simple_network};
-    use crate::{BmaLayout, BmaModel, XmlExpressivenessIssue};
+    use crate::{BmaLayout, BmaLayoutVariable, BmaModel, XmlExpressivenessIssue};
     use std::collections::BTreeMap;
 
     #[test]
-    fn b5_issues_are_reported_for_every_kind_of_loss() {
+    fn issues_are_reported_for_every_kind_of_loss() {
         let mut model = BmaModel::new(simple_network(), simple_layout(), BTreeMap::default());
         // `simple_network`/`simple_layout` pair variables 0 and 3; give variable 0 a
         // layout description and a layout name that differs from its network name.
@@ -164,11 +199,48 @@ mod tests {
                 },
             ]
         );
-        assert!(issues[0].to_string().contains("variable 0"));
+        for (issue, expected) in issues
+            .iter()
+            .zip(["a description", "var_A", "var_B", "extra"])
+        {
+            assert!(issue.to_string().contains(expected), "{issue}");
+        }
     }
 
     #[test]
-    fn b5_clean_model_reports_nothing() {
+    fn dropped_layout_entries_are_reported() {
+        let mut model = BmaModel::new(simple_network(), simple_layout(), BTreeMap::default());
+        for entry in model.layout_mut().variables_mut() {
+            let name = if entry.id() == 0 { "var_A" } else { "var_B" };
+            entry.set_name(name);
+            entry.set_description("");
+        }
+        assert_eq!(model.xml_expressiveness_issues(), Vec::new());
+        let mut expected = model.clone();
+
+        // The validated `add_variable` refuses a duplicate, but a file can contain one.
+        let entries = model.layout_mut().variables_mut();
+        entries.push(BmaLayoutVariable::new(0, "second entry", None));
+        entries.push(BmaLayoutVariable::new(77, "unknown", None));
+        let issues = model.xml_expressiveness_issues();
+        assert_eq!(
+            issues,
+            vec![
+                XmlExpressivenessIssue::LayoutVariableDuplicate { variable_id: 0 },
+                XmlExpressivenessIssue::LayoutVariableNotInNetwork { variable_id: 77 },
+            ]
+        );
+        assert!(issues[0].to_string().contains("variable 0"));
+        assert!(issues[1].to_string().contains("variable 77"));
+
+        // Apart from the two entries, only the order changes to the one of the network.
+        expected.layout_mut().variables_mut().reverse();
+        let xml = model.to_xml_string().unwrap();
+        assert_eq!(BmaModel::from_xml_string(&xml).unwrap(), expected);
+    }
+
+    #[test]
+    fn clean_model_reports_nothing() {
         let model = BmaModel::new(simple_network(), BmaLayout::default(), BTreeMap::default());
         assert_eq!(
             model.xml_expressiveness_issues(),

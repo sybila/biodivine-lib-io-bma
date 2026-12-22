@@ -80,7 +80,7 @@ fn xml_round_trip_is_equal_when_nothing_is_reported() {
         let io = common::bma_module(py).expect("the module registers");
         let bma_model = io.getattr("BmaModel").expect("the class is there");
         let dir = common::models_dir("xml-repo");
-        let mut count = 0;
+        let mut read = 0;
         let mut clean = 0;
         for entry in std::fs::read_dir(&dir).expect("the model directory reads") {
             let path = entry.expect("the entry reads").path();
@@ -94,6 +94,7 @@ fn xml_round_trip_is_equal_when_nothing_is_reported() {
                 .unwrap_or_else(|e| {
                     panic!("{} does not read through the wrapper: {e}", path.display())
                 });
+            read += 1;
             let issues: Vec<pyo3::Bound<'_, pyo3::types::PyDict>> = first
                 .call_method0("xml_expressiveness_issues")
                 .expect("the report computes")
@@ -124,11 +125,11 @@ fn xml_round_trip_is_equal_when_nothing_is_reported() {
                 "a model with an empty expressiveness report changed in the XML round trip at {}",
                 path.display()
             );
-            count += 1;
         }
-        assert!(
-            clean > 0 && count == clean,
-            "expected some clean XML models to round-trip, found {count} clean of {clean} read"
+        assert_eq!(
+            (read, clean),
+            (17, 17),
+            "the number of XML models of the repository, and of those with an empty report"
         );
     });
 }
