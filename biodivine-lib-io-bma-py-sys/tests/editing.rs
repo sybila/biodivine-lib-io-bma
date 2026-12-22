@@ -95,9 +95,78 @@ except TypeError:
     pass
 else:
     raise AssertionError("the network is hashable")
-one = io.BmaUpdateFunction.mk_constant(1)
-assert hash(one) == hash(io.BmaUpdateFunction.mk_constant(1))
+
+def values():
+    formula = lambda text: io.BmaModel.from_json_string(
+        '{"Model":{"Name":"","Variables":[{"Name":"a","Id":1,"RangeFrom":0,"RangeTo":1,"Formula":"%s"}],"Relationships":[]}}' % text
+    ).network.variables[0].formula
+    return [
+        io.BmaUpdateFunction.mk_constant(1),
+        io.BmaDecimal(1.5),
+        io.BmaVariable.new_boolean(1, "a", None),
+        io.BmaRelationship.new_activator(1, 2, 3),
+        io.BmaLayout(),
+        io.BmaLayoutVariable(1, "a"),
+        io.BmaLayoutContainer(1, "a"),
+        formula("1"),
+        formula("1 +").error,
+    ]
+for left, right in zip(values(), values()):
+    assert left == right and hash(left) == hash(right), left
+assert len(set(values() + values())) == len(values())
 "#);
+}
+
+/// The default update functions, the function tables and the validation.
+#[test]
+fn networks_can_be_completed_and_checked() {
+    run(r#"
+variables = [io.BmaVariable.new_boolean(i, name, None) for i, name in ((1, "a"), (2, "b"), (3, "c"))]
+relationships = [io.BmaRelationship.new_activator(1, 2, 1), io.BmaRelationship.new_activator(2, 3, 1)]
+network = io.BmaNetwork(variables, relationships)
+assert network.validate() == []
+
+default = network.build_default_update_function(1)
+assert str(default) == "(avg(var(2), var(3)) - 0)", default
+assert default.collect_variables() == [2, 3]
+assert (default.as_constant, io.BmaUpdateFunction.mk_constant(4).as_constant) == (None, 4)
+
+table = network.build_function_table(1)
+assert len(table) == 4 and table[0] == ({2: 0, 3: 0}, 0) and table[-1] == ({2: 1, 3: 1}, 1), table
+
+assert network.set_default_function(1) is None
+assert network.set_default_function(1).function == default
+assert network.evaluate(1, {2: 1, 3: 1}) == 1
+assert network.variables[1].formula is None
+network.populate_missing_functions()
+assert str(network.variables[1].formula) == "0"
+
+for call in (network.build_default_update_function, network.set_default_function):
+    try:
+        call(7)
+        raise AssertionError("the variable does not exist")
+    except io.BmaEditError as error:
+        assert "7" in str(error)
+try:
+    network.build_function_table(7)
+    raise AssertionError("the variable does not exist")
+except io.EvaluationError as error:
+    assert (error.kind, error.var_id) == ("unknown-variable", 7)
+
+network = io.BmaNetwork(variables, relationships + relationships[:1])
+assert len(network.validate()) > 0
+assert io.BmaModel(network, io.BmaLayout(), None).validate() != []
+"#);
+}
+
+/// The module reports the version of the library, not the version of the wrapper.
+#[test]
+fn module_reports_the_library_version() {
+    let code = format!(
+        "assert io.__version__ == {:?}",
+        biodivine_lib_io_bma::VERSION
+    );
+    run(&code);
 }
 
 /// A name shared by several variables is refused, and the message does not depend on the order

@@ -59,6 +59,10 @@ impl PyInvalidExpression {
             .extract::<PyInvalidExpression>()
             .is_ok_and(|other| self.inner == other.inner)
     }
+
+    fn __hash__(&self) -> u64 {
+        crate::hash_value(&self.inner)
+    }
 }
 
 impl From<InvalidBmaExpression> for PyInvalidExpression {
@@ -134,6 +138,10 @@ impl PyFormula {
         other
             .extract::<PyFormula>()
             .is_ok_and(|other| self.inner == other.inner)
+    }
+
+    fn __hash__(&self) -> u64 {
+        crate::hash_value(&self.inner)
     }
 }
 
@@ -224,6 +232,18 @@ impl PyBmaUpdateFunction {
         }
     }
 
+    /// The integer value of the function when it is a single constant, otherwise `None`. A
+    /// function such as `1 - 1` is not a single constant.
+    #[getter]
+    fn as_constant(&self) -> Option<i32> {
+        self.inner.as_constant()
+    }
+
+    /// The identifiers of the variables the function reads, in increasing order.
+    fn collect_variables(&self) -> Vec<u32> {
+        self.inner.collect_variables().into_iter().collect()
+    }
+
     /// Evaluate the function against a valuation of levels, without the range normalisation
     /// the network applies. The valuation maps variable ids to levels (integers) or to
     /// [`BmaDecimal`](crate::PyBmaDecimal) values.
@@ -256,10 +276,7 @@ impl PyBmaUpdateFunction {
     }
 
     fn __hash__(&self) -> u64 {
-        use std::hash::{DefaultHasher, Hash, Hasher};
-        let mut hasher = DefaultHasher::new();
-        self.inner.hash(&mut hasher);
-        hasher.finish()
+        crate::hash_value(&self.inner)
     }
 }
 

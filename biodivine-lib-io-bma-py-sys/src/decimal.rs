@@ -90,10 +90,7 @@ impl PyBmaDecimal {
     }
 
     fn __hash__(&self) -> u64 {
-        use std::hash::{DefaultHasher, Hash, Hasher};
-        let mut hasher = DefaultHasher::new();
-        self.inner.hash(&mut hasher);
-        hasher.finish()
+        crate::hash_value(&self.inner)
     }
 }
 

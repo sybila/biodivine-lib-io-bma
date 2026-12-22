@@ -13,8 +13,8 @@ graph (`cargo tree -p biodivine-lib-io-bma-py-sys`).
 
 | Rust | Python |
 | --- | --- |
-| `BmaModel` | `BmaModel` — JSON and XML reading and writing, evaluation, the XML expressiveness report |
-| `BmaNetwork`, `BmaVariable`, `BmaRelationship` | the network and its parts, with the editing methods |
+| `BmaModel` | `BmaModel` — JSON and XML reading and writing, evaluation, validation, the XML expressiveness report |
+| `BmaNetwork`, `BmaVariable`, `BmaRelationship` | the network and its parts, with the editing methods, the default update functions, the function tables and validation |
 | `BmaLayout`, `BmaLayoutVariable`, `BmaLayoutContainer` | the layout; the constructors accept every property |
 | `BmaUpdateFunction`, `Formula`, `InvalidBmaExpression` | the update functions: parsing, printing, evaluation |
 | `BmaDecimal` | the exact decimal number at the library's API boundary |

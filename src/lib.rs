@@ -29,6 +29,9 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::missing_panics_doc)]
 
+/// The version of this crate. The Python bindings report it as `__version__`.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub(crate) mod decimal;
 /// Main `BmaModel` structure and its utilities.
 mod model;

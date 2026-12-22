@@ -12,6 +12,7 @@ Fixes:
   back. Names such as `IL-2` or `p53.act` were written unchanged before.
 - Too deeply nested update functions are an error instead of a stack overflow, and long or deep
   functions can be evaluated, printed and compared without one.
+- The order of the arguments in a default update function no longer changes between runs.
 - Evaluating a function whose values are too large is an error instead of a panic.
 - Reading, writing and reading a JSON model again gives an equal model, including the layout
   coordinates.
@@ -31,6 +32,7 @@ Other additions:
 - The feature `param-bn` (on by default) can be turned off to drop the dependency on
   `biodivine-lib-param-bn`.
 - `RegulatorErrorType` is exported, so that every `BmaVariableError` can be matched.
+- The constant `VERSION` holds the version of the library.
 - The minimum supported Rust version is 1.95.
 
 Breaking changes:

@@ -131,6 +131,10 @@ impl PyBmaLayout {
             .extract::<PyBmaLayout>()
             .is_ok_and(|other| self.inner == other.inner)
     }
+
+    fn __hash__(&self) -> u64 {
+        crate::hash_value(&self.inner)
+    }
 }
 
 impl PyBmaLayout {
@@ -264,6 +268,10 @@ impl PyBmaLayoutVariable {
             .extract::<PyBmaLayoutVariable>()
             .is_ok_and(|other| self.inner == other.inner)
     }
+
+    fn __hash__(&self) -> u64 {
+        crate::hash_value(&self.inner)
+    }
 }
 
 impl From<BmaLayoutVariable> for PyBmaLayoutVariable {
@@ -344,6 +352,10 @@ impl PyBmaLayoutContainer {
         other
             .extract::<PyBmaLayoutContainer>()
             .is_ok_and(|other| self.inner == other.inner)
+    }
+
+    fn __hash__(&self) -> u64 {
+        crate::hash_value(&self.inner)
     }
 }
 

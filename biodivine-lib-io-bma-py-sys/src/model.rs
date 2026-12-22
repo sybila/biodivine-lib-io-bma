@@ -3,7 +3,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use biodivine_lib_io_bma::{BmaModel, BmaNetwork, BmaRelationship, BmaVariable, RelationshipType};
+use biodivine_lib_io_bma::update_function::FunctionTable;
+use biodivine_lib_io_bma::{
+    BmaModel, BmaNetwork, BmaNetworkError, BmaRelationship, BmaVariable, RelationshipType,
+    Validation,
+};
 use pyo3::prelude::*;
 use pyo3::types::{PyAny, PyDict};
 
@@ -104,6 +108,10 @@ impl PyBmaRelationship {
         other
             .extract::<PyBmaRelationship>()
             .is_ok_and(|other| self.inner == other.inner)
+    }
+
+    fn __hash__(&self) -> u64 {
+        crate::hash_value(&self.inner)
     }
 }
 
@@ -253,6 +261,10 @@ impl PyBmaVariable {
             .extract::<PyBmaVariable>()
             .is_ok_and(|other| self.inner == other.inner)
     }
+
+    fn __hash__(&self) -> u64 {
+        crate::hash_value(&self.inner)
+    }
 }
 
 impl From<BmaVariable> for PyBmaVariable {
@@ -381,6 +393,62 @@ impl PyBmaNetwork {
             .map_err(edit_error_to_pyerr)
     }
 
+    /// The update function that BMA uses for the variable `var_id` when the model gives none:
+    /// the average level of the activators minus the average level of the inhibitors.
+    ///
+    /// Raises:
+    ///     BmaEditError: if the network holds no variable with the identifier.
+    fn build_default_update_function(&self, var_id: u32) -> Result<PyBmaUpdateFunction> {
+        self.check_variable(var_id)?;
+        Ok(self.inner.build_default_update_function(var_id).into())
+    }
+
+    /// Replace the update function of the variable `var_id` with the default one, and return
+    /// the previous formula, or `None` when there was none.
+    ///
+    /// Raises:
+    ///     BmaEditError: if the network holds no variable with the identifier.
+    fn set_default_function(&mut self, var_id: u32) -> Result<Option<PyFormula>> {
+        self.check_variable(var_id)?;
+        Ok(self.inner.set_default_function(var_id).map(PyFormula::from))
+    }
+
+    /// Set the default update function for every variable that has no formula.
+    fn populate_missing_functions(&mut self) {
+        self.inner.populate_missing_functions();
+    }
+
+    /// Evaluate the update function of the variable `var_id`, the same as `BmaModel.evaluate`.
+    ///
+    /// Raises:
+    ///     EvaluationError: if the evaluation fails; the exception carries `kind`.
+    fn evaluate(&self, py: Python<'_>, var_id: u32, valuation: BTreeMap<u32, u32>) -> Result<u32> {
+        let network = self.inner.clone();
+        py.detach(move || network.evaluate(var_id, &valuation))
+            .map_err(|error| evaluation_error_to_pyerr(py, &error))
+    }
+
+    /// The output level of the variable `var_id` for every combination of the levels of its
+    /// regulators, as a list of pairs: a dictionary of the regulator levels, and the output. A
+    /// variable without a formula uses the default update function.
+    ///
+    /// The size of the table grows exponentially with the number of regulators.
+    ///
+    /// Raises:
+    ///     EvaluationError: if the evaluation fails; the exception carries `kind`.
+    fn build_function_table(&self, py: Python<'_>, var_id: u32) -> Result<FunctionTable> {
+        let network = self.inner.clone();
+        py.detach(move || network.build_function_table(var_id))
+            .map_err(|error| evaluation_error_to_pyerr(py, &error))
+    }
+
+    /// Check the network, and return the message of every problem that was found. The list is
+    /// empty when the network is valid.
+    fn validate(&self, py: Python<'_>) -> Vec<String> {
+        let network = self.inner.clone();
+        py.detach(move || validation_messages(&network))
+    }
+
     fn __str__(&self) -> String {
         format!(
             "BmaNetwork(name={:?}, variables={}, relationships={})",
@@ -399,6 +467,22 @@ impl PyBmaNetwork {
             .extract::<PyBmaNetwork>()
             .is_ok_and(|other| self.inner == other.inner)
     }
+}
+
+impl PyBmaNetwork {
+    /// An error when the network holds no variable with the identifier `id`.
+    fn check_variable(&self, id: u32) -> Result<()> {
+        match self.inner.find_variable(id) {
+            Some(_) => Ok(()),
+            None => Err(edit_error_to_pyerr(BmaNetworkError::UnknownVariable { id })),
+        }
+    }
+}
+
+/// The messages of all validation errors of a network or a model.
+fn validation_messages(value: &impl Validation) -> Vec<String> {
+    let errors = value.validate().err().unwrap_or_default();
+    errors.iter().map(ToString::to_string).collect()
 }
 
 impl From<BmaNetwork> for PyBmaNetwork {
@@ -623,6 +707,13 @@ impl PyBmaModel {
         let network = self.inner.network().clone();
         let result = py.detach(move || network.evaluate(var_id, &table));
         result.map_err(|error| evaluation_error_to_pyerr(py, &error))
+    }
+
+    /// Check the network and the layout of the model, and return the message of every problem
+    /// that was found. The list is empty when the model is valid.
+    fn validate(&self, py: Python<'_>) -> Vec<String> {
+        let model = self.inner.clone();
+        py.detach(move || validation_messages(&model))
     }
 
     fn __str__(&self) -> String {

@@ -68,6 +68,14 @@ pub use update_function::{PyBmaUpdateFunction, PyFormula, PyInvalidExpression};
 
 use pyo3::prelude::*;
 use pyo3::types::PyModule;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+/// The `__hash__` of the immutable classes: equal values have equal hashes.
+fn hash_value(value: &impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
 
 /// Registers every class, exception and function of the wrappers on `module`.
 ///
@@ -75,7 +83,7 @@ use pyo3::types::PyModule;
 /// Python name is `biodivine_sys.io_bma`.
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     // The version of the library the wrappers wrap, as every submodule of the extension reports.
-    module.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    module.add("__version__", biodivine_lib_io_bma::VERSION)?;
     errors::register(module)?;
     module.add_class::<PyBmaModel>()?;
     module.add_class::<PyBmaNetwork>()?;
