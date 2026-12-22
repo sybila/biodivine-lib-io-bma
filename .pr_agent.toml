@@ -10,6 +10,9 @@
 # Spend more reasoning on each request: slower and more expensive, but more thorough. Only
 # applies to models that support a reasoning effort.
 reasoning_effort = "high"
+# Retry a failed request (e.g. a dropped connection) once instead of four times. On a large pull
+# request each attempt can take many minutes, so four retries look like a frozen job.
+num_retries = 1
 
 [ignore]
 # Sample models and test fixtures: reviewing the code that reads them is enough. The lock file
@@ -29,17 +32,20 @@ num_max_findings = 20
 # instead of leaving files out.
 enable_large_pr_chunking = true
 max_number_of_calls = 6
-# Optional review sections.
-require_failure_modes = true
-require_priority_files = true
+# Keep the review comment short: the findings are what matters, and they are also posted as inline
+# comments. The merge recommendation is kept as a one-line verdict; the sections that mostly
+# repeat the findings in another form are turned off.
 require_merge_recommendation = true
-require_todo_scan = true
-require_can_be_split_review = true
+require_estimate_effort_to_review = false
+require_ticket_analysis_review = false
+# The deterministic risk checks flag every change to the workflows and Cargo.toml.
+enable_risk_checks = false
 # AGENTS.md is included as context by default, and remains the source of truth for conventions.
 # These instructions only add the review focus that is specific to this repository.
 extra_instructions = """
 Report every defect you find, including minor ones; do not stop at the few most important.
-Prefer concrete findings (an input, the wrong result) over general advice.
+Keep each finding short: two or three sentences that name the input or situation and the wrong
+result. Do not restate what the pull request does, and do not give general advice.
 
 Project-specific review focus:
 
