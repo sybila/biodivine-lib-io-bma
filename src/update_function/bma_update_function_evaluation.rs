@@ -266,6 +266,7 @@ impl BmaVariable {
     ) -> Result<FunctionTable, EvaluationError> {
         let regulators: Vec<_> = regulators_map.values().copied().collect();
 
+        let nodes = function.as_data().post_order();
         let mut table = Vec::new();
         for valuation in generate_input_valuations(&regulators) {
             let mut normalized_valuation = BTreeMap::new();
@@ -274,11 +275,11 @@ impl BmaVariable {
                     .get(source_id)
                     .expect("Invariant violation: Invalid regulator");
                 let normalized_level = self.normalize_input_level(source_var, *level);
-                normalized_valuation.insert(*source_id, normalized_level);
+                normalized_valuation.insert(*source_id, normalized_level.decimal());
             }
 
-            let raw_result = match function.evaluate_raw(&normalized_valuation) {
-                Ok(result) => result,
+            let raw_result = match evaluate_post_order(&nodes, &normalized_valuation) {
+                Ok(result) => BmaDecimal::from_decimal(result),
                 Err(e) => {
                     return Err(EvaluationError::Evaluation {
                         expression: function.to_string(),
@@ -347,69 +348,69 @@ impl BmaUpdateFunction {
             .iter()
             .map(|(id, value)| (*id, value.decimal()))
             .collect();
-        self.evaluate_decimal(&converted)
-            .map(BmaDecimal::from_decimal)
+        evaluate_post_order(&self.as_data().post_order(), &converted).map(BmaDecimal::from_decimal)
     }
 }
 
-impl BmaUpdateFunction {
-    /// The work of [`BmaUpdateFunction::evaluate_raw`], over the raw decimals.
-    fn evaluate_decimal(
-        &self,
-        valuation: &BTreeMap<u32, Decimal>,
-    ) -> Result<Decimal, EvaluationError> {
-        // The nodes come in post-order, so the values of the arguments of a node are always the
-        // last values on the stack.
-        let mut values: Vec<Decimal> = Vec::new();
-        for node in self.as_data().post_order() {
-            let value = match node {
-                Terminal(Literal::Const(value)) => Decimal::from(*value),
-                Terminal(Literal::Var(var_id)) => valuation
-                    .get(var_id)
-                    .copied()
-                    .ok_or(EvaluationError::MissingInput { var_id: *var_id })?,
-                BmaExpressionNodeData::Arithmetic(operator, _, _) => {
-                    let right = pop_value(&mut values);
-                    let left = pop_value(&mut values);
-                    match operator {
-                        ArithOp::Plus => left + right,
-                        ArithOp::Minus => left - right,
-                        ArithOp::Mult => left * right,
-                        ArithOp::Div if right.is_zero() => {
-                            return Err(EvaluationError::DivisionByZero);
-                        }
-                        ArithOp::Div => left / right,
+/// Evaluates a function given as its nodes in post-order (see
+/// [`BmaExpressionNodeData::post_order`]). To evaluate one function many times, compute the
+/// list of its nodes only once.
+fn evaluate_post_order(
+    nodes: &[&BmaExpressionNodeData],
+    valuation: &BTreeMap<u32, Decimal>,
+) -> Result<Decimal, EvaluationError> {
+    // The values of the arguments of a node are always the last values on the stack.
+    let mut values: Vec<Decimal> = Vec::new();
+    for node in nodes {
+        let value = match node {
+            Terminal(Literal::Const(value)) => Decimal::from(*value),
+            Terminal(Literal::Var(var_id)) => valuation
+                .get(var_id)
+                .copied()
+                .ok_or(EvaluationError::MissingInput { var_id: *var_id })?,
+            BmaExpressionNodeData::Arithmetic(operator, _, _) => {
+                let right = pop_value(&mut values);
+                let left = pop_value(&mut values);
+                match operator {
+                    ArithOp::Plus => left + right,
+                    ArithOp::Minus => left - right,
+                    ArithOp::Mult => left * right,
+                    ArithOp::Div if right.is_zero() => {
+                        return Err(EvaluationError::DivisionByZero);
                     }
+                    ArithOp::Div => left / right,
                 }
-                BmaExpressionNodeData::Unary(function, _) => {
-                    let value = pop_value(&mut values);
-                    match function {
-                        UnaryFn::Abs => value.abs(),
-                        UnaryFn::Ceil => value.ceil(),
-                        UnaryFn::Floor => value.floor(),
-                        UnaryFn::Neg => -value,
+            }
+            BmaExpressionNodeData::Unary(function, _) => {
+                let value = pop_value(&mut values);
+                match function {
+                    UnaryFn::Abs => value.abs(),
+                    UnaryFn::Ceil => value.ceil(),
+                    UnaryFn::Floor => value.floor(),
+                    UnaryFn::Neg => -value,
+                }
+            }
+            BmaExpressionNodeData::Aggregation(function, arguments) => {
+                let first_argument = values.len() - arguments.len();
+                let arguments = &values[first_argument..];
+                let result = match function {
+                    AggregateFn::Avg if arguments.is_empty() => None,
+                    AggregateFn::Avg => {
+                        let sum: Decimal = arguments.iter().copied().sum();
+                        Some(sum / Decimal::from(arguments.len()))
                     }
-                }
-                BmaExpressionNodeData::Aggregation(function, arguments) => {
-                    let arguments = values.split_off(values.len() - arguments.len());
-                    let result = match function {
-                        AggregateFn::Avg if arguments.is_empty() => None,
-                        AggregateFn::Avg => {
-                            let sum: Decimal = arguments.iter().copied().sum();
-                            Some(sum / Decimal::from(arguments.len()))
-                        }
-                        AggregateFn::Max => arguments.into_iter().max(),
-                        AggregateFn::Min => arguments.into_iter().min(),
-                    };
-                    result.ok_or_else(|| EvaluationError::EmptyAggregation {
-                        function: function.to_string(),
-                    })?
-                }
-            };
-            values.push(value);
-        }
-        Ok(pop_value(&mut values))
+                    AggregateFn::Max => arguments.iter().copied().max(),
+                    AggregateFn::Min => arguments.iter().copied().min(),
+                };
+                values.truncate(first_argument);
+                result.ok_or_else(|| EvaluationError::EmptyAggregation {
+                    function: function.to_string(),
+                })?
+            }
+        };
+        values.push(value);
     }
+    Ok(pop_value(&mut values))
 }
 
 /// Takes the value of an already evaluated node from the evaluation stack.
