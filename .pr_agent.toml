@@ -1,0 +1,64 @@
+# Repository-level configuration for PR-Agent (https://docs.pr-agent.ai).
+#
+# Endpoint, model, context length and credentials are deliberately not configured here: those
+# are host-controlled settings supplied through the GitHub Actions variables and secrets that are
+# documented in `.github/workflows/pr-review.yml`. PR-Agent reads this file from the default
+# branch, so a change takes effect once it is merged. Any setting can also be changed for one
+# command in its comment, e.g. `/review --pr_reviewer.num_max_findings=40`.
+
+[config]
+# Spend more reasoning on each request: slower and more expensive, but more thorough. Only
+# applies to models that support a reasoning effort.
+reasoning_effort = "high"
+
+[ignore]
+# Sample models and test fixtures: reviewing the code that reads them is enough. The lock file
+# is listed so that dependency updates do not use up the context window.
+glob = [
+    "models/**",
+    "biodivine-lib-io-bma-py-sys/test-inputs/**",
+    "Cargo.lock",
+    ".idea/**",
+]
+
+[pr_reviewer]
+# Report up to this many findings per review (PR-Agent's default of 6 hides most of them on a
+# large pull request).
+num_max_findings = 20
+# When the diff does not fit into the context window, review it in chunks and merge the results
+# instead of leaving files out.
+enable_large_pr_chunking = true
+max_number_of_calls = 6
+# Optional review sections.
+require_failure_modes = true
+require_priority_files = true
+require_merge_recommendation = true
+require_todo_scan = true
+require_can_be_split_review = true
+# AGENTS.md is included as context by default, and remains the source of truth for conventions.
+# These instructions only add the review focus that is specific to this repository.
+extra_instructions = """
+Report every defect you find, including minor ones; do not stop at the few most important.
+Prefer concrete findings (an input, the wrong result) over general advice.
+
+Project-specific review focus:
+
+- Round trips: reading and writing the BMA JSON and XML formats must preserve the model. Numbers
+  read from a file must stay exact decimals and never pass through f64.
+- Conversions to and from BooleanNetwork (the param-bn feature): check the binarization of
+  multi-valued variables, regulator signs and the handling of operators BMA cannot express.
+- Input from a file must produce an error with data, never a panic, including deeply nested
+  update functions (MAX_FORMULA_NESTING_DEPTH).
+- Determinism: nothing that reaches the output may iterate a hash container.
+- Feature gating: the crate must build and test without the param-bn feature, and
+  biodivine-lib-param-bn must never enter the dependency graph of biodivine-lib-io-bma-py-sys.
+- Bindings parity: a change to the public Rust API should be mirrored in
+  biodivine-lib-io-bma-py-sys in the same pull request.
+- Tests and documentation: new behavior needs a test, and README.md, CHANGELOG.md and the
+  rustdoc must change with the API they describe.
+"""
+
+[pr_code_suggestions]
+extra_instructions = """
+Suggest every improvement you find, including small ones. Follow the conventions in AGENTS.md.
+"""
