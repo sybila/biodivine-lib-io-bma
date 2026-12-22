@@ -189,7 +189,7 @@ impl BmaLayout {
         Ok(self.containers.remove(position))
     }
 
-    /// Builds the layout from its parts, for the file readers and the crate's own tests.
+    /// Builds the layout from its parts. Nothing is checked; see [`crate::Validation`].
     #[must_use]
     pub fn from_parts(
         variables: Vec<BmaLayoutVariable>,

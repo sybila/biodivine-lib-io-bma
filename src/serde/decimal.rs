@@ -61,12 +61,10 @@ fn to_plain_notation(text: &str) -> Option<String> {
 /// value, and deserializes from a JSON number (or a quoted number) as that exact
 /// decimal, without going through `f64`.
 ///
-/// This exists for the layout coordinates. They used to travel
-/// `f64 -> Decimal::from_f64 -> Decimal::to_f64 -> f64` on every round trip, and
-/// `Decimal::from_f64` trims the value to about 16 significant digits — a heuristic
-/// that is not the inverse of `Decimal::to_f64`. Reading, writing and reading again
-/// could therefore change the last digit of a coordinate (14 of the repository's 52
-/// models were affected), breaking the round-trip equality the format should have.
+/// This exists for the layout coordinates. `Decimal::from_f64` trims the value to about 16
+/// significant digits, so it is not the inverse of `Decimal::to_f64`. With a conversion through
+/// `f64`, reading, writing and reading again could therefore change the last digit of a
+/// coordinate (this concerns 14 of the repository's 52 models).
 ///
 /// With `serde_json`'s `arbitrary_precision` feature the number text is kept as
 /// written, so a coordinate read from a file is stored exactly and written back

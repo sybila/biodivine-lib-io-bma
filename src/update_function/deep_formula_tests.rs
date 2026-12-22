@@ -1,5 +1,5 @@
 //! Tests of formulas that nest thousands of groups or chain thousands of operators. Such formulas
-//! occur in practice (binarization of multi-valued models produces them), and a stack overflow
+//! occur in models that were converted from multi-valued to Boolean ones, and a stack overflow
 //! aborts the whole process. The operations therefore run on a thread with a small stack, where
 //! any recursion proportional to the size of the formula overflows.
 
@@ -168,8 +168,7 @@ fn deeply_nested_parentheses_are_an_error_not_an_abort() {
 }
 
 /// Deep but bounded formulas still parse: they run on the dedicated parsing thread.
-/// The library's own multi-valued-to-Boolean conversion produces formulas of this
-/// depth for the large corpus models (the deepest nests 10,194 levels).
+/// A conversion of multi-valued models to Boolean ones can produce formulas this deep.
 #[test]
 fn deep_but_bounded_formula_parses_on_the_large_stack_thread() {
     let depth = 1_000;

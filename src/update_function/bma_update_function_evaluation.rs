@@ -16,14 +16,14 @@ use std::collections::{BTreeMap, BTreeSet};
 /// value should always be within the prescribed variable range for the associated variable.
 ///
 /// Note that even though the function table only contains integers ("levels"), the actual
-/// computation within the update function can involve
+/// computation within the update function can involve decimal numbers.
 pub type FunctionTable = Vec<(BTreeMap<u32, u32>, u32)>;
 
 /// Why the evaluation of a BMA function failed.
 ///
 /// Every variant names what it is about: the variable the evaluation needed, the value the
 /// valuation lacked, the arithmetic that does not exist. An evaluation error is data, not a
-/// string: the converter reports it, and a caller can match on it.
+/// string, so a caller can match on it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, thiserror::Error)]
 #[non_exhaustive]
 pub enum EvaluationError {
@@ -102,10 +102,11 @@ impl BmaNetwork {
     /// Evaluate the BMA function expression assigned to the given variable. The result is a level
     /// within the allowed range of this variable (the value is truncated if it does not fit
     /// within this range) and the function performs all necessary normalization steps on
-    /// the input levels. A `valuation` assigns values to all variables (ID-value mapping).
+    /// the input levels. The `valuation` maps variable IDs to levels, and must contain every
+    /// variable that the function uses.
     ///
     /// *The operation fails if any of the following happens:*
-    ///  - Any of the specified source/target variables does not exist in this model.
+    ///  - The variable, or a variable in the valuation, does not exist in this network.
     ///  - The variable has no update function.
     ///  - The variable has an update function which is in the error state.
     ///  - The valuation does not contain all necessary values.
@@ -160,7 +161,7 @@ impl BmaNetwork {
     /// *[`FunctionTable`] will use inputs declared as regulators in
     /// [`BmaNetwork`], so the network has to be correctly configured.*
     ///
-    /// For constant variables, the update function always contains exactly one row, and the
+    /// For constant variables, the function table always contains exactly one row, and the
     /// output for that row is either the sole value in the variable's domain, or `0`.
     ///
     pub fn build_function_table(&self, var_id: u32) -> Result<FunctionTable, EvaluationError> {
@@ -262,7 +263,7 @@ impl BmaVariable {
         u32::try_from(trunc_result).expect("Invariant violation: Result must fit into `u32`")
     }
 
-    /// Internal version of [`BmaModel::build_function_table`] which assumes you already have
+    /// Internal version of [`BmaNetwork::build_function_table`] which assumes you already have
     /// some of the inputs pre-computed.
     pub(crate) fn build_function_table(
         &self,
@@ -340,9 +341,10 @@ impl BmaUpdateFunction {
     /// ```
     ///
     /// The function returns an error if the `valuation` does not contain all required variables,
-    /// if there is division by zero, if an intermediate result is too large, or if one of the aggregation operators has no arguments. Note
-    /// that aggregation operations with no arguments should be caught as errors by the parser
-    /// or constructor, but the user could make a custom function with no arguments.
+    /// if there is division by zero, if an intermediate result is too large, or if one of the
+    /// aggregation operators has no arguments. Note that aggregation operations with no arguments
+    /// should be caught as errors by the parser or constructor, but the user could make a custom
+    /// function with no arguments.
     ///
     /// See also [`BmaNetwork::evaluate`].
     pub fn evaluate_raw(

@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 ///
 /// This structure is intended purely to simplify serialization. The serialized instances may
 /// contain semantically invalid data, such as incorrectly formatted update functions, or
-/// variables not matching in layout and model. The full correctness of the model is checked
-/// by the final `BmaModel` struct.
+/// variables not matching in layout and model. The correctness of the model is checked by the
+/// validation of the final `BmaModel`.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename = "Model")]
 pub(crate) struct XmlBmaModel {
@@ -67,9 +67,7 @@ impl From<BmaModel> for XmlBmaModel {
     fn from(model: BmaModel) -> Self {
         // The XML format stores the functional and the layout information of a
         // variable together, so the export has to merge the two lists. A variable
-        // without a layout entry keeps the default layout values (the
-        // export used to drop every layout entry — type, position, container, cell —
-        // because it converted the network variables alone).
+        // without a layout entry keeps the default layout values.
         let layout_variables = model.layout().variables_by_id();
         let variables = model
             .network()

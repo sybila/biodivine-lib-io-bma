@@ -239,7 +239,7 @@ fn zoom_pan_and_layout_survive_when_present() {
     let mut layout = BmaLayout::default();
     // Every XML `<Variable>` carries its layout information, so a model whose
     // network variable has no layout entry comes back from the round trip with a
-    // default one (see the crate documentation). Give the variable an entry here.
+    // default one (see [`BmaModel::to_xml_string`]). Give the variable an entry here.
     layout
         .variables_mut()
         .push(BmaLayoutVariable::new(1, "a", None));

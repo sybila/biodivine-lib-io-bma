@@ -20,10 +20,8 @@ use thiserror::Error;
 /// - the optional layout with positions of variables and containers ([`BmaLayout`])
 /// - the additional optional data like a version and so on (`metadata`)
 ///
-/// `BmaModel` instances can be created from JSON or XML versions of the BMA format.
-/// You can use [`BmaModel::from_json_string`], [`BmaModel::from_xml_string`] to create a model
-/// from a string. For serialization to JSON or XML, use custom methods
-/// [`BmaModel::to_json_string`], [`BmaModel::to_json_string_pretty`], or
+/// To read a model, use [`BmaModel::from_json_string`] or [`BmaModel::from_xml_string`]. To write
+/// it, use [`BmaModel::to_json_string`], [`BmaModel::to_json_string_pretty`], or
 /// [`BmaModel::to_xml_string`].
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -94,7 +92,8 @@ impl BmaModel {
     /// Convert the `BmaModel` into a BMA compatible JSON string.
     ///
     /// The JSON format has no place for the metadata of the model, or for the zoom level and the
-    /// pan of its layout, so these are not written.
+    /// pan of its layout, so these are not written. A model that was read from JSON has none of
+    /// them, so writing and reading it again gives an equal model.
     pub fn to_json_string(&self) -> Result<String, BmaFormatError> {
         serde_json::to_string(&JsonBmaModel::from(self.clone()))
             .map_err(|error| BmaFormatError::from_json_error(&error))
@@ -122,6 +121,10 @@ impl BmaModel {
     }
 
     /// Convert the `BmaModel` into a BMA compatible XML string.
+    ///
+    /// The XML format stores the layout of a variable inside the variable itself, so it holds
+    /// exactly one layout entry for each variable. A variable without a layout entry therefore has
+    /// a default one when the text is read back.
     ///
     /// The parts of the model that the XML format cannot express are not written. See
     /// [`BmaModel::xml_expressiveness_issues`] for their list.
@@ -335,10 +338,8 @@ mod tests {
         assert_eq!(regulators, HashSet::from_iter(vec![1, 3]));
     }
 
-    /// The model metadata used to be a `HashMap`, so its iteration order —
-    /// and the order in which the derived `Serialize` wrote the keys — was
-    /// nondeterministic. The metadata is now a `BTreeMap`: iteration is sorted and
-    /// serialization is deterministic, independent of how the entries were inserted.
+    /// The metadata is iterated and serialized in sorted order, independent of the order in which
+    /// the entries were inserted.
     #[test]
     fn metadata_iteration_and_serialization_are_deterministic() {
         let mut metadata = BTreeMap::new();

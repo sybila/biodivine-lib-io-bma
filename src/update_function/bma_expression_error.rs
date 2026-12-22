@@ -24,7 +24,7 @@ impl ParserError {
 ///
 /// The error carries the data of the failure: the expression as it was written, the position
 /// within it where the parser stopped, and what it expected there. A model read from a file
-/// keeps the failure through [`crate::model::bma_variable::Formula::Invalid`], so a reader of
+/// keeps the failure through [`Formula::Invalid`](crate::Formula::Invalid), so a reader of
 /// the model can report exactly which formula of which variable does not read.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Error)]
 #[error("Invalid expression `{expression}`: {message} at position `{position}`")]

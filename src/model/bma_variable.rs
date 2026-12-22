@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// A discrete variable identified by an integer `id`. Each [`BmaVariable`] consists
-/// of a `name` (can be blank), its value `range` (inclusive), and an [`BmaUpdateFunction`] function
-/// formula (optional) which describes its evolution in time.
+/// of a `name` (can be blank), its value `range` (inclusive), and an optional `formula` with
+/// the [`BmaUpdateFunction`] which describes its evolution in time.
 ///
 /// Expected invariants (checked during validation):
 ///  - Variable `id` must be unique within the variables of the enclosing [`crate::BmaNetwork`].
@@ -32,7 +32,7 @@ use thiserror::Error;
 /// ## Constant variables
 ///
 /// A variable is considered to be a constant if its range only admits a single value `x`. In such
-/// cases, we require that (1) the variable has no regulators, and (b) the `formula` is either
+/// cases, we require that (a) the variable has no regulators, and (b) the `formula` is either
 /// empty, or set to a constant value that is `0` or `x`. At the same time, if a corresponding
 /// [`crate::BmaLayoutVariable`] exists, its `type` should be also set to `Constant`. Everything
 /// else will be reported as validation error.
@@ -51,8 +51,8 @@ pub struct BmaVariable {
 ///
 /// A formula the format's parser cannot read is kept as the text it was written as, together
 /// with the error that says why it does not read: a model read from a file holds what the file
-/// says, and a broken formula is part of what the file says (the converter reports it as
-/// `invalid-formula`). A formula built by hand is always [`Formula::Valid`].
+/// says, and a broken formula is part of what the file says. The validation reports it, and an
+/// evaluation of it is an error. A formula built by hand is always [`Formula::Valid`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Formula {
     /// A formula the parser read.

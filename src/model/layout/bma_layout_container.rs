@@ -79,7 +79,7 @@ impl BmaLayoutContainer {
         self.position = position;
     }
 
-    /// Builds the container from its parts, for the file readers and the crate's own tests.
+    /// Builds the container from its parts.
     #[must_use]
     pub fn from_parts(
         id: u32,

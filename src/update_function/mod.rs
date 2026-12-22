@@ -1,3 +1,37 @@
+//! Update functions of BMA variables: parsing, printing, inspection and evaluation.
+//!
+//! [`BmaUpdateFunction`] is a parsed function. It is a tree of [`BmaExpressionNodeData`] nodes,
+//! made of the operators [`ArithOp`], [`UnaryFn`] and [`AggregateFn`], and of the [`Literal`]
+//! values. A text that is not a function gives an [`InvalidBmaExpression`], and an evaluation
+//! that fails gives an [`EvaluationError`].
+//!
+//! The functions of a model are usually evaluated through
+//! [`BmaNetwork::evaluate`](crate::BmaNetwork::evaluate), which also adjusts the levels to the
+//! ranges of the variables, or
+//! [`BmaNetwork::build_function_table`](crate::BmaNetwork::build_function_table), which returns a
+//! [`FunctionTable`].
+//!
+//! # Example
+//!
+//! The example parses a function that refers to one variable by its name and to another by its
+//! id, lists its variables, and computes its value without any adjustment to a range.
+//!
+//! ```
+//! use biodivine_lib_io_bma::BmaDecimal;
+//! use biodivine_lib_io_bma::update_function::BmaUpdateFunction;
+//! use std::collections::{BTreeMap, BTreeSet};
+//!
+//! let names = [(1, "A".to_string()), (2, "B".to_string())];
+//! let function = BmaUpdateFunction::parse_with_hint("avg(var(A), var(2)) + 1", &names)?;
+//!
+//! assert_eq!(function.collect_variables(), BTreeSet::from([1, 2]));
+//! assert_eq!(function.to_string(), "(avg(var(1), var(2)) + 1)");
+//!
+//! let levels = BTreeMap::from([(1, BmaDecimal::from(1)), (2, BmaDecimal::from(2))]);
+//! assert_eq!(function.evaluate_raw(&levels)?.to_f64(), 2.5);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
 mod bma_update_function;
 mod expression_enums;
 mod expression_node_data;

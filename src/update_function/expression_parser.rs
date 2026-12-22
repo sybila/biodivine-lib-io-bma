@@ -14,9 +14,9 @@ use BmaTokenData::{Aggregate, Atomic, Binary, TokenList, Unary};
 /// The limit therefore guarantees that every accepted formula can be printed and read back.
 ///
 /// The limit is far above anything a hand-written BMA formula reaches — the deepest
-/// formula among the repository's 52 models nests 7 levels — and far above what the
-/// library's own multi-valued-to-Boolean conversion produces for the large corpus
-/// models (the deepest there nests 10,194 levels), so those models still parse.
+/// formula among the repository's 52 models nests 7 levels — and above what a
+/// conversion of large multi-valued models to Boolean ones produces (formulas that nest
+/// 10,194 levels were observed), so such models still parse.
 pub(crate) const MAX_FORMULA_NESTING_DEPTH: usize = 20_000;
 
 /// A formula that nests groups at most this deeply is parsed on the caller's stack.
@@ -24,9 +24,10 @@ pub(crate) const MAX_FORMULA_NESTING_DEPTH: usize = 20_000;
 /// somewhere between 200 and 300 nesting levels; 128 leaves a factor of about two.
 const INLINE_NESTING_LIMIT: usize = 128;
 
-/// Stack size of the dedicated thread that parses formulas too deep for the caller's stack. Stack memory is reserved, not committed, so the cost of the
-/// reservation is address space only. 512 MiB covers the 20,000-level limit with a
-/// wide margin even for debug builds (measured ~7 KiB of stack per nesting level).
+/// Stack size of the dedicated thread that parses formulas too deep for the caller's stack.
+/// Stack memory is reserved, not committed, so the cost of the reservation is address space
+/// only. 512 MiB covers the 20,000-level limit with a wide margin even for debug builds
+/// (measured ~7 KiB of stack per nesting level).
 const DEEP_PARSE_STACK_SIZE: usize = 512 * 1024 * 1024;
 
 /// The deepest group nesting in `formula`, computed with an iterative scan.

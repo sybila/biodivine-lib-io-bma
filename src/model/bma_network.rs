@@ -176,7 +176,7 @@ impl BmaNetwork {
         Ok(self.relationships.remove(position))
     }
 
-    /// Builds the network from its parts, for the file readers and the crate's own tests.
+    /// Builds the network from its parts. Nothing is checked; see [`Validation`].
     #[must_use]
     pub fn from_parts(
         name: String,
@@ -190,7 +190,7 @@ impl BmaNetwork {
         }
     }
 
-    /// Find an instances of [`BmaVariable`] stored in this network, assuming it exists.
+    /// Find the [`BmaVariable`] with this id, if the network holds it.
     #[must_use]
     pub fn find_variable(&self, id: u32) -> Option<&BmaVariable> {
         self.variables.iter().find(|v| v.id() == id)

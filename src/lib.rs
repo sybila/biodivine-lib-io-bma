@@ -1,29 +1,68 @@
-//! Rust library for working with models in BMA format.
+//! Rust library for working with models in the [BMA format](https://biomodelanalyzer.org/).
 //!
-//! # The two file formats, and the XML layout asymmetry
+//! BMA describes a biological system as a network of discrete variables. Each variable has a
+//! range of levels, and an update function that computes its next level from the levels of its
+//! regulators. This library reads and writes such models as JSON and XML, checks
+//! them for problems, edits them, and evaluates their update functions.
 //!
-//! A BMA model exists in two file formats: JSON (`.json`) and XML (`.xml`). Both hold the same
-//! model — the network (variables and their formulas, the relationships) — but they hold the
-//! *layout* differently. The JSON format keeps the layout in its own `Layout` section with one
-//! entry per variable; the XML format stores the layout of a variable **inside** the variable
-//! element, so every XML `<Variable>` carries layout data (position, angle, type, container,
-//! cell) and "no layout entry" is not representable in it.
+//! # Example
 //!
-//! The consequence, recorded here because it is a round-trip property a user can observe:
-//! `from_xml_string ∘ to_xml_string` fabricates a default layout entry (position (0, 0), angle
-//! 0, type `Default`, no container) for a variable that had no layout entry in the model that
-//! was written. Reading a JSON model and writing it as XML, then reading the XML back, gives a
-//! model whose layout holds an entry per variable, in the order of the network variables; the
-//! network part is always equal. [`BmaModel::xml_expressiveness_issues`] reports the parts of a
-//! model that the XML format cannot express (for example a description of a layout variable, a
-//! layout name that differs from the network name, or metadata keys XML does not know). When the
-//! result is empty, no data is lost, apart from some white space at the ends of a text. Writing
-//! a text with a character that XML forbids (most control characters) is an error.
+//! The example reads a model in which a Boolean variable `A` activates a variable `B` with the
+//! levels 0 to 2. It checks the model and gives both variables the default update function of
+//! BMA. Then it computes the level of `B` when `A` is active, and writes the model as XML.
 //!
-//! The JSON format has no place for the metadata of a model, or for the zoom level and the pan
-//! of its layout. A model that was read from JSON has none of these, so reading, writing and
-//! reading a JSON file again gives an equal model. A model that was read from XML or built in
-//! code loses them when it is written as JSON.
+//! ```
+//! use biodivine_lib_io_bma::{BmaModel, Validation};
+//! use std::collections::BTreeMap;
+//!
+//! let json = r#"{
+//!     "Model": {
+//!         "Name": "Activation",
+//!         "Variables": [
+//!             { "Id": 1, "Name": "A", "RangeFrom": 0, "RangeTo": 1, "Formula": "" },
+//!             { "Id": 2, "Name": "B", "RangeFrom": 0, "RangeTo": 2, "Formula": "" }
+//!         ],
+//!         "Relationships": [
+//!             { "Id": 1, "FromVariable": 1, "ToVariable": 2, "Type": "Activator" }
+//!         ]
+//!     }
+//! }"#;
+//!
+//! let mut model = BmaModel::from_json_string(json)?;
+//! assert!(model.validate().is_ok());
+//!
+//! model.network_mut().populate_missing_functions();
+//!
+//! // The level 1 is the maximum of `A`, so it is scaled to the maximum of `B`.
+//! let level = model.network().evaluate(2, &BTreeMap::from([(1, 1)]))?;
+//! assert_eq!(level, 2);
+//!
+//! let xml = model.to_xml_string()?;
+//! assert_eq!(BmaModel::from_xml_string(&xml)?.network(), model.network());
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! # Where to find what
+//!
+//!  - **Reading and writing:** [`BmaModel`] has the methods for both file formats, and
+//!    [`BmaFormatError`] describes a file that cannot be read. The formats do not hold exactly
+//!    the same data: [`BmaModel::to_json_string`] and [`BmaModel::to_xml_string`] say what each
+//!    of them loses, and [`BmaModel::xml_expressiveness_issues`] lists the losses of one model.
+//!  - **The network:** [`BmaNetwork`] holds each [`BmaVariable`] and [`BmaRelationship`], and has
+//!    methods to add, remove and find them.
+//!  - **The layout:** [`BmaLayout`] holds the positions and descriptions that BMA uses to draw the
+//!    model, as [`BmaLayoutVariable`] and [`BmaLayoutContainer`] entries. The coordinates are exact
+//!    [`BmaDecimal`] numbers.
+//!  - **Update functions:** The [`update_function`] module has the parsed form of a function,
+//!    [`BmaUpdateFunction`](update_function::BmaUpdateFunction). [`BmaNetwork::evaluate`] computes
+//!    one level, and [`BmaNetwork::build_function_table`] the levels for all inputs. A function
+//!    that cannot be parsed does not prevent reading the model; it is kept as
+//!    [`Formula::Invalid`].
+//!  - **Validation:** Reading a file does not check that the model makes sense. The
+//!    [`Validation`] trait does, and it reports all problems as a list of [`BmaModelError`].
+//!
+//! Conversions to other model formats are the responsibility of
+//! [`biodivine-lib-io-logical`](https://github.com/sybila/biodivine-lib-io-logical).
 #![warn(clippy::pedantic)]
 // On top of the pedantic configuration, we do turn off these checks.
 #![allow(clippy::missing_errors_doc)]
@@ -38,7 +77,6 @@ mod model;
 /// Internal module that implements serialization via dedicated types for XML and JSON.
 pub(crate) mod serde;
 
-/// Structures and utilities for parsing/evaluating update functions.
 pub mod update_function;
 
 pub use crate::decimal::BmaDecimal;

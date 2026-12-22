@@ -7,13 +7,11 @@ use std::fmt::{Display, Formatter};
 ///
 /// The list of these parts is what [`BmaModel::xml_expressiveness_issues`] computes.
 ///
-/// The XML format keeps one `Name` per variable and has no description for a
-/// variable, while the model keeps a name on both the network variable and its
-/// layout entry, plus a description on the layout entry. The XML format also stores
-/// the layout inside the network variables, so it holds exactly one layout entry
-/// for each of them. Metadata is only
-/// represented under the three keys `biocheck_version`, `created_date` and
-/// `modified_date`.
+/// The XML format keeps one `Name` per variable and has no description for a variable, while the
+/// model keeps a name on both the network variable and its layout entry, plus a description on
+/// the layout entry. The XML format also stores the layout inside the network variables, so it
+/// holds exactly one layout entry for each of them. Metadata is only represented under the three
+/// keys `biocheck_version`, `created_date` and `modified_date`.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 #[non_exhaustive]
 pub enum XmlExpressivenessIssue {

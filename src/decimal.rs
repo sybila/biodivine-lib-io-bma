@@ -12,7 +12,7 @@ use std::str::FromStr;
 /// The crate's public API holds them through this newtype, so that `rust_decimal` does not
 /// appear in a public signature: build one with [`BmaDecimal::from_str`],
 /// [`BmaDecimal::from_f64`] or the `From` conversions, read one with [`BmaDecimal::to_f64`] or
-/// [`Display`](fmt::Display). Inside the crate the decimal library is used directly.
+/// [`Display`]. Inside the crate the decimal library is used directly.
 ///
 /// ```
 /// use biodivine_lib_io_bma::BmaDecimal;

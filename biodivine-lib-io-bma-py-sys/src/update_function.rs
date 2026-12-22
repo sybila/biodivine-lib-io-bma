@@ -156,9 +156,8 @@ impl From<Formula> for PyFormula {
 /// The mirror of `biodivine_lib_io_bma::update_function::BmaUpdateFunction`. Parse one from its
 /// text with its `parse` method, build the two trivial ones with `mk_constant` and
 /// `mk_variable`, print one with its string form, and evaluate one against a valuation of
-/// levels. The tree itself is
-/// inspection-free through the string form; the constructors for the remaining node kinds take
-/// the library's own enums, which the string form covers.
+/// levels. The nodes of
+/// the tree are not accessible from Python; to build any other function, parse its text.
 #[pyclass(
     module = "biodivine_sys.io_bma",
     frozen,

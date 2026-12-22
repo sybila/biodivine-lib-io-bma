@@ -8,8 +8,7 @@ use thiserror::Error;
 /// Expected invariants (checked during validation):
 ///  - Relationship `id` must be unique within the relationships of the
 ///    enclosing [`BmaNetwork`].
-///  - Variables `from_variable` and `to_variable` must exist in
-///    the enclosing [`BmaNetwork`].
+///  - Variables `source` and `target` must exist in the enclosing [`BmaNetwork`].
 ///
 /// Note that in theory, multiple relationships are allowed between the same pair of variables.
 /// If they have the same type, it is equivalent to having a single relationship. If they

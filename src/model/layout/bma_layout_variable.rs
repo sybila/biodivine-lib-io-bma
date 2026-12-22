@@ -12,12 +12,10 @@ use thiserror::Error;
 ///  - The `id` must be unique within the layout variable IDs, and it must correspond to the
 ///    `id` of one [`crate::BmaVariable`] in the same model.
 ///  - If `container_id` is set, it must refer to an existing [`crate::BmaLayoutContainer`].
-///  - If `description` is set, it must not be empty.
 ///
 /// Note that variable `name` is also stored in [`crate::BmaVariable`]. Typically, these values
 /// are the same, but this is not a verified invariant (i.e., in theory, you could use one name
 /// for the variable, and another name for its layout counterpart).
-///
 #[skip_serializing_none]
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct BmaLayoutVariable {
@@ -129,10 +127,7 @@ impl BmaLayoutVariable {
         self.cell = cell;
     }
 
-    /// Builds the entry from its parts, for the file readers and the crate's own tests.
-    ///
-    /// Eight arguments because the layout entry holds eight pieces of data, each one a field
-    /// of the element in the file formats; a builder would only rename them.
+    /// Builds the entry from its parts.
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn from_parts(

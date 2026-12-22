@@ -278,8 +278,8 @@ impl From<BmaVariable> for PyBmaVariable {
 /// The mirror of `biodivine_lib_io_bma::BmaNetwork`. The iteration order is the order the
 /// model holds (and the file declares); nothing iterates a hash container. The editing methods
 /// change the network the wrapper holds; a network obtained from a getter is a copy, so an
-/// edit reaches the model only through [`PyBmaModel`] editing. A network compares by value and
-/// can be edited, so it is not hashable.
+/// edit reaches the model only when the network is passed to `BmaModel.set_network`. A network
+/// compares by value and can be edited, so it is not hashable.
 #[pyclass(module = "biodivine_sys.io_bma", from_py_object, name = "BmaNetwork")]
 #[derive(Debug, Clone)]
 pub struct PyBmaNetwork {
@@ -335,8 +335,8 @@ impl PyBmaNetwork {
             .map(PyBmaVariable::from)
     }
 
-    /// The identifiers of the variables that regulate the variable `target_var`, in the
-    /// deterministic order the network holds. `relationship` selects one type (`"Activator"`,
+    /// The identifiers of the variables that regulate the variable `target_var`, in
+    /// increasing order. `relationship` selects one type (`"Activator"`,
     /// `"Inhibitor"` or other text), or `None` for every type.
     fn regulators(&self, target_var: u32, relationship: Option<&str>) -> Vec<u32> {
         let selected = relationship.map(relationship_type_from_str);
