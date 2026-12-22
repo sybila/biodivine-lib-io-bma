@@ -1,21 +1,60 @@
-use num_traits::FromPrimitive;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Deserializer, Serializer};
 use std::str::FromStr;
 
 /// Reads a decimal number, in plain or scientific notation.
 fn parse_decimal<E: serde::de::Error>(text: &str) -> Result<Decimal, E> {
-    Decimal::from_str(text)
-        .or_else(|_| Decimal::from_scientific(text))
-        .ok()
-        // The decimal library refuses some numbers with many digits or a large negative
-        // exponent. These are rounded instead.
-        .or_else(|| text.parse::<f64>().ok().and_then(Decimal::from_f64))
-        .ok_or_else(|| {
-            E::custom(format!(
-                "`{text}` is not a decimal number, or it is out of the supported range"
-            ))
-        })
+    // The decimal library also reads scientific notation, but it refuses or rounds some numbers
+    // with many digits that it reads correctly in plain notation.
+    let plain = to_plain_notation(text);
+    Decimal::from_str(plain.as_deref().unwrap_or(text)).map_err(|_| {
+        E::custom(format!(
+            "`{text}` is not a decimal number, or it is out of the supported range"
+        ))
+    })
+}
+
+/// Converts a number such as `12.5e-3` to plain notation (`0.0125`) by moving the decimal
+/// point, which keeps all digits. Returns `None` when the text is not a number in scientific
+/// notation, or when the number is far too large for a `Decimal`.
+fn to_plain_notation(text: &str) -> Option<String> {
+    // A `Decimal` has at most 29 digits before the point and 28 digits after it. This margin
+    // bounds the number of zeros that are written.
+    const MARGIN: i64 = 40;
+
+    let (mantissa, exponent) = text.split_once(['e', 'E'])?;
+    let exponent: i64 = i64::from(exponent.parse::<i32>().ok()?);
+    let (sign, mantissa) = match mantissa.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", mantissa.strip_prefix('+').unwrap_or(mantissa)),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let digits = format!("{whole}{fraction}");
+    if digits.is_empty() || !digits.bytes().all(|digit| digit.is_ascii_digit()) {
+        return None;
+    }
+
+    let significant = digits.trim_start_matches('0');
+    let leading_zeros = i64::try_from(digits.len() - significant.len()).ok()?;
+    // The number of digits before the decimal point; negative when zeros follow the point.
+    let point = i64::try_from(whole.len()).ok()? - leading_zeros + exponent;
+    if significant.is_empty() || point < -MARGIN {
+        return Some("0".to_string());
+    }
+    if point > MARGIN {
+        return None;
+    }
+    if point <= 0 {
+        let zeros = "0".repeat(usize::try_from(-point).ok()?);
+        return Some(format!("{sign}0.{zeros}{significant}"));
+    }
+    let point = usize::try_from(point).ok()?;
+    if point >= significant.len() {
+        Some(format!("{sign}{significant:0<point$}"))
+    } else {
+        let (whole, fraction) = significant.split_at(point);
+        Some(format!("{sign}{whole}.{fraction}"))
+    }
 }
 
 /// A `Decimal` that serializes to a JSON number as the exact decimal text of its
@@ -64,7 +103,7 @@ impl<'de> Deserialize<'de> for JsonDecimal {
 
 #[cfg(test)]
 mod tests {
-    use super::JsonDecimal;
+    use super::{JsonDecimal, to_plain_notation};
     use crate::{BmaFormatError, BmaModel};
     use rust_decimal::Decimal;
     use std::str::FromStr;
@@ -89,8 +128,54 @@ mod tests {
     }
 
     #[test]
-    fn overlong_numbers_are_rounded() {
-        // More significant digits than `Decimal` can hold.
+    fn overlong_numbers_are_rounded_to_the_nearest_decimal() {
+        // More significant digits than `Decimal` can hold. All digits that fit are kept.
+        for (text, expected) in [
+            (
+                "283.12345678901234567890123456789012",
+                "283.12345678901234567890123457",
+            ),
+            (
+                "12345678901234567890123456789012345678e-10",
+                "1234567890123456789012345678.9",
+            ),
+            (
+                "-0.0012345678901234567890123456789012345e+5",
+                "-123.45678901234567890123456789",
+            ),
+            (
+                "1234567890123456789012345678901234567890e-60",
+                "0.0000000000000000000012345679",
+            ),
+            ("1234567890123456789012345678901234567890e-90", "0"),
+            ("0.5e-1000000000", "0"),
+            ("0e1000000000", "0"),
+        ] {
+            let value: JsonDecimal = serde_json::from_str(text).unwrap();
+            assert_eq!(value.0, Decimal::from_str(expected).unwrap(), "{text}");
+        }
+    }
+
+    #[test]
+    fn plain_notation_moves_the_decimal_point() {
+        for (text, expected) in [
+            ("12.5e-3", Some("0.0125")),
+            ("12.5e0", Some("12.5")),
+            ("-12.5E1", Some("-125")),
+            ("+0.0125e+5", Some("1250")),
+            (".5e1", Some("5")),
+            ("1e999999999", None),
+            ("1.5", None),
+            ("e5", None),
+            ("1.2.3e5", None),
+            ("1e5e5", None),
+        ] {
+            assert_eq!(to_plain_notation(text).as_deref(), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn numbers_below_the_precision_are_rounded() {
         let long: JsonDecimal =
             serde_json::from_str("1.50000000000000000000000000000000001").unwrap();
         assert_eq!(long.0, Decimal::from_str("1.5").unwrap());
