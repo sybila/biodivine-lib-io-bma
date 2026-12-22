@@ -5,6 +5,9 @@ pub(crate) mod bma_variable;
 pub(crate) mod layout;
 
 #[cfg(test)]
+mod editing_tests;
+
+#[cfg(test)]
 mod tests {
     use crate::BmaDecimal;
     use crate::{
