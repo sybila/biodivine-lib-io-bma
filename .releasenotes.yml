@@ -1,5 +1,11 @@
 project_type: library
 public_api_command: "cargo public-api --omit blanket-impls,auto-trait-impls,auto-derived-impls"
-gemini_model: "gemini-2.5-pro"
+
+# The model that writes the release notes (any OpenAI-compatible API).
+base_url: https://openrouter.ai/api/v1
+model: google/gemini-4-neon
+max_context_tokens: 1048576
+
 diff_exclude_paths:
   - models/**
+  - Cargo.lock

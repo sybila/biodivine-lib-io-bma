@@ -1,6 +1,6 @@
 [package]
 name = "biodivine-lib-io-bma"
-version = "0.1.5"
+version = "0.1.6"
 authors = ["Ondřej Huvar <xhuvar@fi.muni.cz>", "Samuel Pastva <sam.pastva@gmail.com>"]
 edition = "2024"
 description = "Library for working with models in the BMA format."
@@ -34,7 +34,7 @@ path = "src/bin/bma_to_aeon.rs"
 
 [dependencies]
 biodivine-lib-bdd = ">=0.6.2, <1.0.0"
-biodivine-lib-param-bn = ">=0.7.2, <1.0.0"
+biodivine-lib-param-bn = ">=0.8.0, <1.0.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_with = "3.16"
