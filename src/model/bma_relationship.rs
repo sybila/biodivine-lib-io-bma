@@ -175,7 +175,10 @@ impl TryFrom<RelationshipType> for Monotonicity {
 impl From<Monotonicity> for RelationshipType {
     fn from(val: Monotonicity) -> Self {
         match val {
-            Monotonicity::Activation => RelationshipType::Activator,
+            // BMA cannot represent a non-monotonic (dual) regulation as a single
+            // relationship. Same as in the AEON conversion, we approximate it as an
+            // activation.
+            Monotonicity::Activation | Monotonicity::Dual => RelationshipType::Activator,
             Monotonicity::Inhibition => RelationshipType::Inhibitor,
         }
     }
@@ -219,6 +222,10 @@ mod tests {
         assert_eq!(
             RelationshipType::from(Monotonicity::Inhibition),
             RelationshipType::Inhibitor
+        );
+        assert_eq!(
+            RelationshipType::from(Monotonicity::Dual),
+            RelationshipType::Activator
         );
     }
 
